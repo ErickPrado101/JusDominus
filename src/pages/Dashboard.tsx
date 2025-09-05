@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import DashboardChart from "@/components/DashboardChart"
+import ReceivablesChart from "@/components/ReceivablesChart"
 import { 
   Users, 
   Calendar, 
@@ -11,11 +12,30 @@ import {
   MessageCircle, 
   Filter,
   BarChart3,
-  Target
+  Target,
+  FileDown,
+  Send
 } from "lucide-react"
+import { useSettings } from "@/contexts/SettingsContext"
 
 export default function Dashboard() {
   const [periodo, setPeriodo] = useState("semana")
+  const [daysReceivables, setDaysReceivables] = useState<7 | 30>(7)
+  const { settings } = useSettings()
+
+  const exportarPDF = () => {
+    const url = `/api/dashboard/relatorio.pdf?periodo=${periodo}`
+    // abre em nova aba usando token se necessário (para simplificar, sem header)
+    window.open(url, '_blank')
+  }
+
+  const enviarMensagemWhatsApp = async () => {
+    await fetch('/api/whatsapp/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '+5500000000000', message: 'Mensagem de teste (simulada)'}),
+    })
+  }
 
   const statsData = {
     semana: {
@@ -69,6 +89,16 @@ export default function Dashboard() {
               <SelectItem value="mes">Este Mês</SelectItem>
             </SelectContent>
           </Select>
+          <Button variant="outline" onClick={exportarPDF}>
+            <FileDown className="h-4 w-4 mr-2" />
+            Exportar PDF
+          </Button>
+          {settings.integracaoWhatsApp && (
+          <Button variant="default" onClick={enviarMensagemWhatsApp}>
+            <Send className="h-4 w-4 mr-2" />
+            WhatsApp (Simular)
+          </Button>
+          )}
         </div>
       </div>
 
@@ -177,6 +207,25 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <DashboardChart periodo={periodo as 'semana' | 'mes'} />
+          </CardContent>
+        </Card>
+
+        {/* Recebíveis (Simulado) */}
+        <Card className="bg-gradient-card shadow-card">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <BarChart3 className="h-5 w-5 text-primary" />
+              <span>Recebíveis (Últimos 7 dias)</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-end mb-2">
+              <div className="flex gap-2">
+                <Button variant={daysReceivables === 7 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(7)}>7d</Button>
+                <Button variant={daysReceivables === 30 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(30)}>30d</Button>
+              </div>
+            </div>
+            <ReceivablesChart days={daysReceivables} />
           </CardContent>
         </Card>
 

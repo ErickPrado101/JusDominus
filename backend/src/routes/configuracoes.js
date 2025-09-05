@@ -24,7 +24,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
   try {
     // Buscar configurações do usuário
     const configResult = await query(`
-      SELECT * FROM configuracoes WHERE user_id = $1
+      SELECT * FROM configuracoes WHERE user_id = ?
     `, [req.user.id]);
 
     let configuracoes = {};
@@ -47,7 +47,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
     if (req.user.role === 'escritorio') {
       const escritorioResult = await query(`
         SELECT nome, telefone, endereco, cnpj 
-        FROM escritorios WHERE user_id = $1
+        FROM escritorios WHERE user_id = ?
       `, [req.user.id]);
 
       if (escritorioResult.rows.length > 0) {
@@ -96,7 +96,7 @@ router.put('/', authenticateToken, async (req, res, next) => {
     if (Object.keys(configGerais).length > 0) {
       // Verificar se já existem configurações
       const existingConfig = await query(
-        'SELECT id FROM configuracoes WHERE user_id = $1',
+        'SELECT id FROM configuracoes WHERE user_id = ?',
         [userId]
       );
 
@@ -104,13 +104,11 @@ router.put('/', authenticateToken, async (req, res, next) => {
         // Atualizar configurações existentes
         const updates = [];
         const values = [];
-        let paramCounter = 1;
 
         Object.entries(configGerais).forEach(([key, val]) => {
           if (val !== undefined) {
             updates.push(`${key} = $${paramCounter}`);
             values.push(val);
-            paramCounter++;
           }
         });
 
@@ -122,7 +120,7 @@ router.put('/', authenticateToken, async (req, res, next) => {
             UPDATE configuracoes 
             SET ${updates.join(', ')}
             WHERE user_id = $${paramCounter}
-            RETURNING *
+            
           `;
 
           await query(updateQuery, values);
@@ -146,27 +144,22 @@ router.put('/', authenticateToken, async (req, res, next) => {
     )) {
       const escritorioUpdates = [];
       const escritorioValues = [];
-      let paramCounter = 1;
 
       if (escritorio_nome) {
         escritorioUpdates.push(`nome = $${paramCounter}`);
         escritorioValues.push(escritorio_nome);
-        paramCounter++;
       }
       if (escritorio_telefone) {
         escritorioUpdates.push(`telefone = $${paramCounter}`);
         escritorioValues.push(escritorio_telefone);
-        paramCounter++;
       }
       if (escritorio_endereco) {
         escritorioUpdates.push(`endereco = $${paramCounter}`);
         escritorioValues.push(escritorio_endereco);
-        paramCounter++;
       }
       if (escritorio_cnpj) {
         escritorioUpdates.push(`cnpj = $${paramCounter}`);
         escritorioValues.push(escritorio_cnpj);
-        paramCounter++;
       }
 
       if (escritorioUpdates.length > 0) {
@@ -186,7 +179,7 @@ router.put('/', authenticateToken, async (req, res, next) => {
     // Atualizar email do usuário principal se fornecido
     if (escritorio_email && req.user.role === 'escritorio') {
       await query(
-        'UPDATE users SET email = $1, updated_at = NOW() WHERE id = $2',
+        'UPDATE users SET email = ?, updated_at = NOW() WHERE id = ?',
         [escritorio_email, userId]
       );
     }
@@ -209,7 +202,7 @@ router.get('/notificacoes', authenticateToken, async (req, res, next) => {
         notificacao_agendamentos,
         notificacao_lembretes
       FROM configuracoes 
-      WHERE user_id = $1
+      WHERE user_id = ?
     `, [req.user.id]);
 
     if (result.rows.length === 0) {
@@ -253,7 +246,7 @@ router.put('/notificacoes', authenticateToken, async (req, res, next) => {
 
     // Verificar se configurações existem
     const existingConfig = await query(
-      'SELECT id FROM configuracoes WHERE user_id = $1',
+      'SELECT id FROM configuracoes WHERE user_id = ?',
       [userId]
     );
 
@@ -261,13 +254,11 @@ router.put('/notificacoes', authenticateToken, async (req, res, next) => {
       // Atualizar configurações existentes
       const updates = [];
       const values = [];
-      let paramCounter = 1;
 
       Object.entries(value).forEach(([key, val]) => {
         if (val !== undefined) {
           updates.push(`${key} = $${paramCounter}`);
           values.push(val);
-          paramCounter++;
         }
       });
 
@@ -289,7 +280,7 @@ router.put('/notificacoes', authenticateToken, async (req, res, next) => {
         INSERT INTO configuracoes (
           user_id, notificacoes_email, notificacoes_whatsapp,
           notificacao_novos_leads, notificacao_agendamentos, notificacao_lembretes
-        ) VALUES ($1, $2, $3, $4, $5, $6)
+        ) VALUES (?, ?, ?, ?, ?, ?)
       `, [
         userId,
         value.notificacoes_email ?? true,

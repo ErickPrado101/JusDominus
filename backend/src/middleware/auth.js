@@ -40,7 +40,7 @@ async function authenticateToken(req, res, next) {
     
     // Buscar usuário no banco
     const userResult = await query(
-      'SELECT id, email, name, role, active FROM users WHERE id = $1',
+      'SELECT id, email, name, role, active FROM users WHERE id = ?',
       [decoded.userId]
     );
 

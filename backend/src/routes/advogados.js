@@ -102,13 +102,35 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
   }
 });
 
-// Remover advogado (soft delete: desativar usuário)
+// Remover advogado (exclusão real)
 router.delete('/:id', authenticateToken, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    await query('UPDATE users SET active = 0 WHERE id = ?', [id]);
-    res.json({ message: 'Advogado desativado com sucesso' });
+    console.log(`Tentando excluir advogado com ID: ${id}`);
+    
+    // Verificar se advogado existe
+    const exists = await query(
+      'SELECT u.id FROM users u JOIN advogados a ON a.user_id = u.id WHERE u.id = ? AND u.role = "advogado"',
+      [id]
+    );
+    
+    console.log(`Advogado encontrado: ${exists.rows.length > 0}`);
+    
+    if (exists.rows.length === 0) {
+      return res.status(404).json({ error: 'Advogado não encontrado' });
+    }
+    
+    // Excluir registro da tabela advogados primeiro
+    const deleteAdvogado = await query('DELETE FROM advogados WHERE user_id = ?', [id]);
+    console.log(`Registro de advogado excluído: ${deleteAdvogado.changes} linhas afetadas`);
+    
+    // Excluir usuário
+    const deleteUser = await query('DELETE FROM users WHERE id = ?', [id]);
+    console.log(`Usuário excluído: ${deleteUser.changes} linhas afetadas`);
+    
+    res.json({ message: 'Advogado excluído com sucesso' });
   } catch (error) {
+    console.error('Erro ao excluir advogado:', error);
     next(error);
   }
 });

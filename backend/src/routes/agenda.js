@@ -7,7 +7,7 @@ const router = express.Router();
 
 // Schema para agendamento
 const agendamentoSchema = Joi.object({
-  titulo: Joi.string().required(),
+  titulo: Joi.string().optional().allow('').default('Agendamento'),
   descricao: Joi.string().optional().allow(''),
   data_inicio: Joi.date().iso().required(),
   data_fim: Joi.date().iso().required(),
@@ -44,43 +44,36 @@ router.get('/', authenticateToken, async (req, res, next) => {
     `;
     
     const queryParams = [];
-    let paramCounter = 1;
 
     // Filtros
     if (data_inicio) {
-      baseQuery += ` AND ag.data_inicio >= $${paramCounter}`;
+      baseQuery += ` AND ag.data_inicio >= ?`;
       queryParams.push(data_inicio);
-      paramCounter++;
     }
 
     if (data_fim) {
-      baseQuery += ` AND ag.data_fim <= $${paramCounter}`;
+      baseQuery += ` AND ag.data_fim <= ?`;
       queryParams.push(data_fim);
-      paramCounter++;
     }
 
     if (tipo && tipo !== 'todos') {
-      baseQuery += ` AND ag.tipo = $${paramCounter}`;
+      baseQuery += ` AND ag.tipo = ?`;
       queryParams.push(tipo);
-      paramCounter++;
     }
 
     if (status && status !== 'todos') {
-      baseQuery += ` AND ag.status = $${paramCounter}`;
+      baseQuery += ` AND ag.status = ?`;
       queryParams.push(status);
-      paramCounter++;
     }
 
     if (cliente_id) {
-      baseQuery += ` AND ag.cliente_id = $${paramCounter}`;
+      baseQuery += ` AND ag.cliente_id = ?`;
       queryParams.push(cliente_id);
-      paramCounter++;
     }
 
     if (advogado_id) {
-      baseQuery += ` AND ag.advogado_id = $${paramCounter}`;
+      baseQuery += ` AND ag.advogado_id = ?`;
       queryParams.push(advogado_id);
-      paramCounter++;
     }
 
     baseQuery += ` ORDER BY ag.data_inicio ASC`;
@@ -207,14 +200,14 @@ router.post('/', authenticateToken, async (req, res, next) => {
     if (advogado_id) {
       const conflictResult = await query(`
         SELECT id FROM agenda 
-        WHERE advogado_id = $1 
+        WHERE advogado_id = ? 
         AND status != 'cancelado'
         AND (
-          (data_inicio < $2 AND data_fim > $2) OR
-          (data_inicio < $3 AND data_fim > $3) OR
-          (data_inicio >= $2 AND data_fim <= $3)
+          (data_inicio < ? AND data_fim > ?) OR
+          (data_inicio < ? AND data_fim > ?) OR
+          (data_inicio >= ? AND data_fim <= ?)
         )
-      `, [advogado_id, data_inicio, data_fim]);
+      `, [advogado_id, data_inicio, data_inicio, data_fim, data_fim, data_inicio, data_fim]);
 
       if (conflictResult.rows.length > 0) {
         return res.status(400).json({ 
@@ -227,14 +220,20 @@ router.post('/', authenticateToken, async (req, res, next) => {
       INSERT INTO agenda (
         titulo, descricao, data_inicio, data_fim, tipo, cliente_id, 
         advogado_id, local, observacoes, status, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      RETURNING *
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       titulo, descricao, data_inicio, data_fim, tipo, cliente_id,
       advogado_id, local, observacoes, status, req.user.id
     ]);
 
-    const agendamento = result.rows[0];
+    const agendamentoId = result.lastID;
+    
+    // Buscar o agendamento criado
+    const agendamentoResult = await query(`
+      SELECT * FROM agenda WHERE id = ?
+    `, [agendamentoId]);
+    
+    const agendamento = agendamentoResult.rows[0];
 
     res.status(201).json({
       message: 'Agendamento criado com sucesso',

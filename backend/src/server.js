@@ -18,8 +18,11 @@ const agendaRoutes = require('./routes/agenda');
 const crmRoutes = require('./routes/crm');
 const dashboardRoutes = require('./routes/dashboard');
 const configuracoesRoutes = require('./routes/configuracoes');
+const chatRoutes = require('./routes/chat');
 const perfilRoutes = require('./routes/perfil');
 const advogadosRoutes = require('./routes/advogados');
+const whatsappRoutes = require('./routes/whatsapp');
+const billingRoutes = require('./routes/billing');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -76,6 +79,9 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/configuracoes', configuracoesRoutes);
 app.use('/api/perfil', perfilRoutes);
 app.use('/api/advogados', advogadosRoutes);
+app.use('/api/chat', chatRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/billing', billingRoutes);
 
 // Rota 404
 app.use('*', (req, res) => {

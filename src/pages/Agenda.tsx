@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -7,13 +7,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { 
   Calendar as CalendarIcon, 
   Clock, 
-  User, 
   Phone,
   Video,
   MapPin,
   Plus,
   Filter
 } from "lucide-react"
+import { toast } from "@/components/ui/sonner"
+import { agenda as agendaApi } from "@/lib/api"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog"
 
 interface Agendamento {
   id: string
@@ -27,48 +29,7 @@ interface Agendamento {
   observacoes?: string
 }
 
-const mockAgendamentos: Agendamento[] = [
-  {
-    id: "1",
-    cliente: "Maria Silva Santos",
-    telefone: "(11) 99999-1234",
-    assunto: "Divórcio consensual",
-    data: "2024-01-16",
-    horario: "14:00",
-    plataforma: "presencial",
-    status: "pendente"
-  },
-  {
-    id: "2",
-    cliente: "João Carlos Oliveira",
-    telefone: "(11) 99999-5678",
-    assunto: "Rescisão trabalhista",
-    data: "2024-01-17",
-    horario: "10:00",
-    plataforma: "online",
-    status: "pendente"
-  },
-  {
-    id: "3",
-    cliente: "Ana Paula Costa",
-    telefone: "(11) 99999-9012",
-    assunto: "Inventário",
-    data: "2024-01-17",
-    horario: "16:30",
-    plataforma: "telefone",
-    status: "pendente"
-  },
-  {
-    id: "4",
-    cliente: "Carlos Eduardo",
-    telefone: "(11) 99999-3456",
-    assunto: "Pensão alimentícia",
-    data: "2024-01-15",
-    horario: "09:15",
-    plataforma: "presencial",
-    status: "realizada"
-  }
-]
+const mockAgendamentos: Agendamento[] = []
 
 const getPlataformaIcon = (plataforma: string) => {
   switch (plataforma) {
@@ -79,12 +40,12 @@ const getPlataformaIcon = (plataforma: string) => {
   }
 }
 
-const getStatusColor = (status: string) => {
+const getStatusColor = (status: string): "default" | "secondary" | "destructive" | "outline" => {
   switch (status) {
-    case "pendente": return "warning"
-    case "realizada": return "success"
+    case "pendente": return "secondary"
+    case "realizada": return "default"
     case "cancelada": return "destructive"
-    default: return "default"
+    default: return "outline"
   }
 }
 
@@ -92,8 +53,45 @@ export default function Agenda() {
   const [selectedDate, setSelectedDate] = useState<Date>(new Date())
   const [viewMode, setViewMode] = useState<"mes" | "semana">("mes")
   const [statusFilter, setStatusFilter] = useState<string>("todos")
+  const [formOpen, setFormOpen] = useState(false)
+  const [form, setForm] = useState<Agendamento>({
+    id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'pendente', observacoes: ''
+  })
 
-  const filteredAgendamentos = mockAgendamentos.filter(agendamento => {
+  const [items, setItems] = useState<Agendamento[]>(mockAgendamentos)
+  const [loading, setLoading] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState<Agendamento | null>(null)
+  const [deleting, setDeleting] = useState<Agendamento | null>(null)
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoading(true)
+        const res = await agendaApi.list() as any
+        const data = (res?.agendamentos || res) as any[]
+        const mapped: Agendamento[] = data.map((a: any) => ({
+          id: String(a.id),
+          cliente: a.cliente?.nome || 'Cliente',
+          telefone: a.cliente?.telefone || '',
+          assunto: a.titulo || a.assunto || 'Assunto',
+          data: (a.data_inicio || '').slice(0,10),
+          horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
+          plataforma: 'presencial',
+          status: 'pendente',
+          observacoes: a.observacoes || ''
+        }))
+        setItems(mapped)
+      } catch {
+        setItems([])
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+  }, [])
+
+  const filteredAgendamentos = items.filter(agendamento => {
     if (statusFilter !== "todos" && agendamento.status !== statusFilter) {
       return false
     }
@@ -134,7 +132,7 @@ export default function Agenda() {
             </SelectContent>
           </Select>
           
-          <Button className="bg-gradient-primary">
+          <Button className="bg-gradient-primary" onClick={() => { setFormOpen(true); setForm({ id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'pendente', observacoes: '' }) }}>
             <Plus className="h-4 w-4 mr-2" />
             Nova Consultoria
           </Button>
@@ -195,48 +193,178 @@ export default function Agenda() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
+              {formOpen && (
+                <Card className="p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <input className="border rounded px-2 py-1 text-sm" placeholder="Cliente" value={form.cliente} onChange={e => setForm({ ...form, cliente: e.target.value })} />
+                    <input className="border rounded px-2 py-1 text-sm" placeholder="Telefone" value={form.telefone} onChange={e => setForm({ ...form, telefone: e.target.value })} />
+                    <input className="border rounded px-2 py-1 text-sm" placeholder="Assunto" value={form.assunto} onChange={e => setForm({ ...form, assunto: e.target.value })} />
+                    <input className="border rounded px-2 py-1 text-sm" type="date" value={form.data} onChange={e => setForm({ ...form, data: e.target.value })} />
+                    <input className="border rounded px-2 py-1 text-sm" type="time" value={form.horario} onChange={e => setForm({ ...form, horario: e.target.value })} />
+                    <select className="border rounded px-2 py-1 text-sm" value={form.plataforma} onChange={e => setForm({ ...form, plataforma: e.target.value as any })}>
+                      <option value="presencial">Presencial</option>
+                      <option value="online">Online</option>
+                      <option value="telefone">Telefone</option>
+                    </select>
+                  </div>
+                  <div className="flex justify-end gap-2 mt-3">
+                    <Button variant="outline" size="sm" onClick={() => setFormOpen(false)}>Cancelar</Button>
+                    <Button size="sm" className="bg-gradient-primary" onClick={async () => {
+                      try {
+                        const start = new Date(`${form.data}T${form.horario}:00`)
+                        const end = new Date(start.getTime() + 60 * 60 * 1000)
+                        const payload = {
+                          titulo: form.assunto,
+                          descricao: form.observacoes,
+                          data_inicio: start.toISOString(),
+                          data_fim: end.toISOString(),
+                          tipo: 'consultoria',
+                          local: '',
+                          observacoes: form.observacoes,
+                          status: 'agendado',
+                        }
+                        await agendaApi.create(payload as any)
+                        toast.success('Agendamento criado')
+                        setFormOpen(false)
+                        // reload
+                        const res = await agendaApi.list() as any
+                        const data = (res?.agendamentos || res) as any[]
+                        const mapped: Agendamento[] = data.map((a: any) => ({
+                          id: String(a.id),
+                          cliente: a.cliente?.nome || 'Cliente',
+                          telefone: a.cliente?.telefone || '',
+                          assunto: a.titulo || a.assunto || 'Assunto',
+                          data: (a.data_inicio || '').slice(0,10),
+                          horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
+                          plataforma: 'presencial',
+                          status: 'pendente',
+                          observacoes: a.observacoes || ''
+                        }))
+                        setItems(mapped)
+                      } catch {
+                        toast.error('Falha ao criar agendamento')
+                      }
+                    }}>Salvar</Button>
+                  </div>
+                </Card>
+              )}
               {proximosAgendamentos.map((agendamento) => (
                 <Card key={agendamento.id} className="p-4 hover:shadow-card transition-shadow">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 space-y-2">
-                      <div className="flex items-center space-x-3">
-                        <h4 className="font-medium text-foreground">{agendamento.cliente}</h4>
-                        <Badge variant={getStatusColor(agendamento.status) as any}>
-                          {agendamento.status}
-                        </Badge>
-                      </div>
-                      
-                      <p className="text-sm text-muted-foreground">{agendamento.assunto}</p>
-                      
-                      <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                        <div className="flex items-center space-x-1">
-                          <CalendarIcon className="h-3 w-3" />
-                          <span>{new Date(agendamento.data).toLocaleDateString('pt-BR')}</span>
+                      {editingId === agendamento.id && editForm ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            <input className="border rounded px-2 py-1 text-sm" placeholder="Assunto" value={editForm.assunto} onChange={e => setEditForm({ ...editForm, assunto: e.target.value })} />
+                            <input className="border rounded px-2 py-1 text-sm" type="date" value={editForm.data} onChange={e => setEditForm({ ...editForm, data: e.target.value })} />
+                            <input className="border rounded px-2 py-1 text-sm" type="time" value={editForm.horario} onChange={e => setEditForm({ ...editForm, horario: e.target.value })} />
+                          </div>
+                          <div className="flex gap-2">
+                            <Button variant="outline" size="sm" onClick={() => { setEditingId(null); setEditForm(null) }}>Cancelar</Button>
+                            <Button size="sm" className="bg-gradient-primary" onClick={async () => {
+                              if (!editForm) return
+                              try {
+                                const start = new Date(`${editForm.data}T${editForm.horario}:00`)
+                                const end = new Date(start.getTime() + 60 * 60 * 1000)
+                                const payload = {
+                                  titulo: editForm.assunto,
+                                  descricao: editForm.observacoes,
+                                  data_inicio: start.toISOString(),
+                                  data_fim: end.toISOString(),
+                                  tipo: 'consultoria',
+                                  local: '',
+                                  observacoes: editForm.observacoes,
+                                  status: 'agendado',
+                                }
+                                await agendaApi.update(editForm.id, payload as any)
+                                toast.success('Agendamento atualizado')
+                                setEditingId(null)
+                                setEditForm(null)
+                                // reload
+                                const res = await agendaApi.list() as any
+                                const data = (res?.agendamentos || res) as any[]
+                                const mapped: Agendamento[] = data.map((a: any) => ({
+                                  id: String(a.id),
+                                  cliente: a.cliente?.nome || 'Cliente',
+                                  telefone: a.cliente?.telefone || '',
+                                  assunto: a.titulo || a.assunto || 'Assunto',
+                                  data: (a.data_inicio || '').slice(0,10),
+                                  horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
+                                  plataforma: 'presencial',
+                                  status: 'pendente',
+                                  observacoes: a.observacoes || ''
+                                }))
+                                setItems(mapped)
+                              } catch {
+                                toast.error('Falha ao atualizar agendamento')
+                              }
+                            }}>Salvar</Button>
+                          </div>
                         </div>
-                        <div className="flex items-center space-x-1">
-                          <Clock className="h-3 w-3" />
-                          <span>{agendamento.horario}</span>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          {getPlataformaIcon(agendamento.plataforma)}
-                          <span className="capitalize">{agendamento.plataforma}</span>
-                        </div>
-                        <div className="flex items-center space-x-1">
-                          <Phone className="h-3 w-3" />
-                          <span>{agendamento.telefone}</span>
-                        </div>
-                      </div>
+                      ) : (
+                        <>
+                          <div className="flex items-center space-x-3">
+                            <h4 className="font-medium text-foreground">{agendamento.cliente}</h4>
+                            <Badge variant={getStatusColor(agendamento.status)}>
+                              {agendamento.status}
+                            </Badge>
+                          </div>
+                          <p className="text-sm text-muted-foreground">{agendamento.assunto}</p>
+                          <div className="flex items-center space-x-4 text-xs text-muted-foreground">
+                            <div className="flex items-center space-x-1">
+                              <CalendarIcon className="h-3 w-3" />
+                              <span>{new Date(agendamento.data).toLocaleDateString('pt-BR')}</span>
+                            </div>
+                            <div className="flex items-center space-x-1">
+                              <Clock className="h-3 w-3" />
+                              <span>{agendamento.horario}</span>
+                            </div>
+                            <div className="flex items-center space-x-1">
+                              {getPlataformaIcon(agendamento.plataforma)}
+                              <span className="capitalize">{agendamento.plataforma}</span>
+                            </div>
+                            <div className="flex items-center space-x-1">
+                              <Phone className="h-3 w-3" />
+                              <span>{agendamento.telefone}</span>
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                     
                     <div className="flex space-x-2">
-                      <Button variant="outline" size="sm">
-                        Editar
-                      </Button>
-                      {agendamento.status === "pendente" && (
-                        <Button size="sm" className="bg-gradient-primary">
-                          Iniciar
+                      {editingId === agendamento.id ? null : (
+                        <Button variant="outline" size="sm" onClick={() => { setEditingId(agendamento.id); setEditForm(agendamento) }}>
+                          Editar
                         </Button>
                       )}
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="destructive" size="sm" onClick={() => setDeleting(agendamento)}>Excluir</Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Excluir agendamento?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Esta ação removerá o agendamento definitivamente.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel onClick={() => setDeleting(null)}>Cancelar</AlertDialogCancel>
+                            <AlertDialogAction onClick={async () => {
+                              if (!deleting) return
+                              try {
+                                await agendaApi.delete(deleting.id)
+                                toast.success('Agendamento excluído')
+                                setDeleting(null)
+                                setItems(items.filter(i => i.id !== agendamento.id))
+                              } catch {
+                                toast.error('Falha ao excluir agendamento')
+                              }
+                            }}>Confirmar</AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </div>
                   </div>
                 </Card>

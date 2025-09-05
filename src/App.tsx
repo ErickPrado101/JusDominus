@@ -14,8 +14,18 @@ import Configuracoes from "./pages/Configuracoes";
 import Perfil from "./pages/Perfil";
 import NotFound from "./pages/NotFound";
 import Advogados from "./pages/Advogados";
+import Login from "./pages/Login";
+import { useAuth } from "@/contexts/AuthContext";
+import Billing from "./pages/Billing";
 
 const queryClient = new QueryClient();
+
+function PrivateRoute({ children }: { children: JSX.Element }) {
+  const { user, loading } = useAuth()
+  if (loading) return null
+  if (!user) return <Login />
+  return children
+}
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -25,7 +35,8 @@ const App = () => (
         <Sonner />
         <BrowserRouter>
           <Routes>
-            <Route path="/" element={<Layout />}>
+            <Route path="/login" element={<Login />} />
+            <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
               <Route index element={<Dashboard />} />
               <Route path="crm" element={<CRM />} />
               <Route path="clientes" element={<Clientes />} />
@@ -33,9 +44,9 @@ const App = () => (
               <Route path="atendimentos" element={<Atendimentos />} />
               <Route path="agenda" element={<Agenda />} />
               <Route path="configuracoes" element={<Configuracoes />} />
+              <Route path="cobranca" element={<Billing />} />
               <Route path="perfil" element={<Perfil />} />
             </Route>
-            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

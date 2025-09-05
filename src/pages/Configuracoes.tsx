@@ -1,10 +1,9 @@
-import { useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { 
   Settings, 
@@ -18,8 +17,10 @@ import {
   Database,
   Save
 } from "lucide-react"
+import { useSettings } from "@/contexts/SettingsContext"
 
 export default function Configuracoes() {
+  const { settings, update } = useSettings()
   const [configuracoes, setConfiguracoes] = useState({
     idioma: "pt-BR",
     fusoHorario: "America/Sao_Paulo",
@@ -33,9 +34,19 @@ export default function Configuracoes() {
     retencaoDados: "12"
   })
 
+  useEffect(() => {
+    setConfiguracoes(prev => ({
+      ...prev,
+      integracaoChatwoot: settings.integracaoChatwoot,
+      integracaoWhatsApp: settings.integracaoWhatsApp,
+    }))
+  }, [settings])
+
   const handleSave = () => {
-    // Salvar configurações
-    console.log("Configurações salvas:", configuracoes)
+    update({
+      integracaoChatwoot: configuracoes.integracaoChatwoot,
+      integracaoWhatsApp: configuracoes.integracaoWhatsApp,
+    })
   }
 
   return (

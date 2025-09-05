@@ -23,7 +23,27 @@ export default tseslint.config(
         "warn",
         { allowConstantExport: true },
       ],
-      "@typescript-eslint/no-unused-vars": "off",
+      // TypeScript rules
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-non-null-assertion": "warn",
+      
+      // React rules
+      "react-hooks/exhaustive-deps": "error",
+      
+      // General rules
+      "no-console": "warn",
+      "no-debugger": "error",
+      "no-unused-vars": "off", // Disabled in favor of @typescript-eslint version
+      "prefer-const": "error",
+      "no-var": "error",
+    },
+  },
+  // Special rules for UI components that export utilities
+  {
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "react-refresh/only-export-components": "off",
     },
   }
 );

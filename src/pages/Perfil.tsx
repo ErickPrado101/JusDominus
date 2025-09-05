@@ -1,15 +1,13 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { 
   User, 
-  Mail, 
-  Phone, 
-  MapPin,
   Camera,
   Lock,
   CreditCard,
@@ -18,16 +16,20 @@ import {
   Shield,
   Crown
 } from "lucide-react"
+import { perfil as perfilApi } from "@/lib/api"
+import { useAuth } from "@/contexts/AuthContext"
+import { toast } from "@/components/ui/sonner"
 
 export default function Perfil() {
+  const { user, updateUser } = useAuth() as any
   const [perfil, setPerfil] = useState({
-    nome: "Dr. João Silva",
-    email: "joao.silva@email.com",
-    telefone: "(11) 99999-0000",
-    oab: "SP 123456",
-    endereco: "São Paulo, SP",
-    plano: "Pro",
-    statusPlano: "Ativo"
+    nome: user?.name || '',
+    email: user?.email || '',
+    telefone: user?.advogado?.telefone || '',
+    oab: user?.advogado?.oab || '',
+    endereco: user?.advogado?.endereco || '',
+    plano: 'Pro',
+    statusPlano: 'Ativo'
   })
 
   const [senhas, setSenhas] = useState({
@@ -36,12 +38,48 @@ export default function Perfil() {
     confirmarSenha: ""
   })
 
-  const handleSavePerfil = () => {
-    console.log("Perfil salvo:", perfil)
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const p = await perfilApi.get()
+        setPerfil(prev => ({
+          ...prev,
+          nome: (p as any).nome || prev.nome,
+          email: (p as any).email || prev.email,
+          telefone: (p as any).telefone || prev.telefone,
+          oab: (p as any).oab || prev.oab,
+          endereco: (p as any).endereco || prev.endereco,
+        }))
+      } catch {
+        // ignore silently
+      }
+    }
+    load()
+  }, [])
+
+  const handleSavePerfil = async () => {
+    try {
+      const res = await perfilApi.update({
+        nome: perfil.nome,
+        telefone: perfil.telefone,
+        endereco: perfil.endereco,
+        especialidades: undefined,
+      })
+      updateUser({ name: perfil.nome })
+      toast.success('Perfil atualizado')
+    } catch {
+      toast.error('Falha ao atualizar perfil')
+    }
   }
 
-  const handleChangePassword = () => {
-    console.log("Senha alterada")
+  const handleChangePassword = async () => {
+    try {
+      await perfilApi.changePassword(senhas.senhaAtual, senhas.novaSenha, senhas.confirmarSenha)
+      toast.success('Senha alterada com sucesso')
+      setSenhas({ senhaAtual: '', novaSenha: '', confirmarSenha: '' })
+    } catch {
+      toast.error('Falha ao alterar senha')
+    }
   }
 
   return (
@@ -67,9 +105,12 @@ export default function Perfil() {
             {/* Foto de Perfil */}
             <div className="flex items-center space-x-4">
               <div className="relative">
-                <div className="w-20 h-20 bg-primary rounded-full flex items-center justify-center">
-                  <User className="h-10 w-10 text-primary-foreground" />
-                </div>
+                <Avatar className="w-20 h-20">
+                  <AvatarImage src={(user as any)?.foto || undefined} alt={perfil.nome} />
+                  <AvatarFallback>
+                    <User className="h-6 w-6" />
+                  </AvatarFallback>
+                </Avatar>
                 <Button 
                   size="sm" 
                   className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full p-0"

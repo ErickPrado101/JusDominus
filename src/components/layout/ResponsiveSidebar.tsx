@@ -11,11 +11,13 @@ import {
   Menu,
   X,
   Scale,
-  Briefcase
+  Briefcase,
+  CreditCard
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useAuth } from "@/contexts/AuthContext"
 
 const menuItems = [
   { 
@@ -23,6 +25,11 @@ const menuItems = [
     url: "/", 
     icon: LayoutDashboard,
     exact: true 
+  },
+  { 
+    title: "Cobrança", 
+    url: "/cobranca", 
+    icon: CreditCard 
   },
   { 
     title: "CRM", 
@@ -70,6 +77,7 @@ export function ResponsiveSidebar({ collapsed, onToggle }: SidebarProps) {
   const location = useLocation()
   const isMobile = useIsMobile()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const { user } = useAuth()
   
   const isActive = (path: string, exact?: boolean) => {
     if (exact) {
@@ -155,10 +163,10 @@ export function ResponsiveSidebar({ collapsed, onToggle }: SidebarProps) {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-foreground truncate">
-                        Dr. João Silva
+                        {user?.name || 'Usuário'}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
-                        Advogado
+                        {user?.role || 'perfil'}
                       </p>
                     </div>
                   </div>
@@ -224,26 +232,6 @@ export function ResponsiveSidebar({ collapsed, onToggle }: SidebarProps) {
         })}
       </nav>
 
-      {/* User Info (bottom) */}
-      {!collapsed && (
-        <div className="absolute bottom-4 left-4 right-4">
-          <div className="bg-accent rounded-lg p-3">
-            <div className="flex items-center space-x-3">
-              <div className="w-8 h-8 bg-primary rounded-full flex items-center justify-center">
-                <User className="h-4 w-4 text-primary-foreground" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-foreground truncate">
-                  Dr. João Silva
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  Advogado
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

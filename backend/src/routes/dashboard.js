@@ -1,11 +1,13 @@
 const express = require('express');
 const { query } = require('../config/database-adapter');
 const { authenticateToken } = require('../middleware/auth');
+const PDFDocument = require('pdfkit');
+const { cacheMiddleware } = require('../middleware/cache');
 
 const router = express.Router();
 
 // Dashboard - Estatísticas gerais
-router.get('/stats', authenticateToken, async (req, res, next) => {
+router.get('/stats', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
   try {
     const { periodo = 'mes' } = req.query;
     
@@ -70,8 +72,40 @@ router.get('/stats', authenticateToken, async (req, res, next) => {
   }
 });
 
+// Gerar relatório PDF (simulado) com estatísticas básicas
+router.get('/relatorio.pdf', authenticateToken, async (req, res, next) => {
+  try {
+    const { periodo = 'mes' } = req.query;
+    const statsRes = await query(`
+      SELECT 
+        (SELECT COUNT(*) FROM leads) as total_leads,
+        (SELECT COUNT(*) FROM clientes) as total_clientes,
+        (SELECT COUNT(*) FROM atendimentos) as total_atendimentos
+    `);
+    const stats = statsRes.rows[0] || { total_leads: 0, total_clientes: 0, total_atendimentos: 0 };
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'inline; filename="relatorio-dashboard.pdf"');
+
+    const doc = new PDFDocument({ margin: 50 });
+    doc.pipe(res);
+    doc.fontSize(18).text('Relatório de Desempenho (Simulado)', { underline: true });
+    doc.moveDown();
+    doc.fontSize(12).text(`Período: ${periodo}`);
+    doc.moveDown();
+    doc.text(`Leads: ${stats.total_leads}`);
+    doc.text(`Clientes: ${stats.total_clientes}`);
+    doc.text(`Atendimentos: ${stats.total_atendimentos}`);
+    doc.moveDown();
+    doc.text('Este relatório é gerado de forma simulada para testes locais.');
+    doc.end();
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Dashboard - Gráfico de performance
-router.get('/chart-data', authenticateToken, async (req, res, next) => {
+router.get('/chart-data', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
   try {
     const { periodo = 'semana' } = req.query;
     
@@ -110,7 +144,7 @@ router.get('/chart-data', authenticateToken, async (req, res, next) => {
 });
 
 // Dashboard - Próximos agendamentos
-router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) => {
+router.get('/proximos-agendamentos', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
   try {
     const { limit = 5 } = req.query;
 
@@ -128,7 +162,7 @@ router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) =
       WHERE ag.data_inicio >= NOW()
       AND ag.status != 'cancelado'
       ORDER BY ag.data_inicio ASC
-      LIMIT $1
+      LIMIT ?
     `, [limit]);
 
     const agendamentos = result.rows.map(row => ({
@@ -148,7 +182,7 @@ router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) =
 });
 
 // Dashboard - Distribuição de leads por origem
-router.get('/leads-por-origem', authenticateToken, async (req, res, next) => {
+router.get('/leads-por-origem', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
   try {
     const { periodo = 'mes' } = req.query;
     
@@ -181,7 +215,7 @@ router.get('/leads-por-origem', authenticateToken, async (req, res, next) => {
 });
 
 // Dashboard - Resumo de atividades recentes
-router.get('/atividades-recentes', authenticateToken, async (req, res, next) => {
+router.get('/atividades-recentes', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
   try {
     const { limit = 10 } = req.query;
 

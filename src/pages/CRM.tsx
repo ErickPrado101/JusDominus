@@ -1,22 +1,25 @@
-import { useState } from "react"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useState, useMemo, useEffect } from "react"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Textarea } from "@/components/ui/textarea"
 import NovoLeadDialog from "@/components/CrmNovoLead"
 import { 
   Plus, 
   Phone, 
   Calendar as CalendarIcon, 
-  MapPin,
   MessageCircle,
   Instagram,
   Globe,
   ChevronRight,
-  Edit
+  Edit,
+  Trash2,
+  BarChart3,
+  Users
 } from "lucide-react"
+import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
+import { crm } from "@/lib/api"
+import { toast } from "@/components/ui/sonner"
 
 interface Lead {
   id: string
@@ -100,7 +103,7 @@ const getPlataformaColor = (plataforma: string) => {
 }
 
 export default function CRM() {
-  const [leads, setLeads] = useState<Lead[]>(mockLeads)
+  const [leads, setLeads] = useState<Lead[]>([])
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isNovoLeadOpen, setIsNovoLeadOpen] = useState(false)
@@ -125,12 +128,91 @@ export default function CRM() {
     }
   }
 
-  const getLeadsByStatus = (status: string) => {
-    return leads.filter(lead => lead.status === status)
-  }
+  const grouped = useMemo(() => (
+    kanbanColumns.reduce((acc, col) => {
+      acc[col.id] = leads.filter(l => l.status === col.id)
+      return acc
+    }, {} as Record<string, Lead[]>)
+  ), [leads])
 
   const addLead = (novoLead: Lead) => {
     setLeads([...leads, novoLead])
+  }
+
+  const deleteLead = async (leadId: string) => {
+    if (!confirm('Tem certeza que deseja excluir este lead?')) return
+    
+    try {
+      await crm.leads.delete(leadId)
+      setLeads(leads.filter(lead => lead.id !== leadId))
+      toast.success('Lead excluído com sucesso!')
+    } catch (error) {
+      console.error('Erro ao excluir lead:', error)
+      toast.error('Erro ao excluir lead')
+    }
+  }
+
+  // Estatísticas dos leads
+  const stats = useMemo(() => {
+    const total = leads.length
+    const porStatus = kanbanColumns.reduce((acc, col) => {
+      acc[col.id] = leads.filter(l => l.status === col.id).length
+      return acc
+    }, {} as Record<string, number>)
+    
+    const porPlataforma = leads.reduce((acc, lead) => {
+      acc[lead.plataforma] = (acc[lead.plataforma] || 0) + 1
+      return acc
+    }, {} as Record<string, number>)
+
+    return {
+      total,
+      porStatus,
+      porPlataforma,
+      taxaConversao: total > 0 ? Math.round((porStatus.concluido / total) * 100) : 0
+    }
+  }, [leads])
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await crm.leads.list({ limit: 100 })
+        const data = (res?.data || []) as Lead[]
+        // normalizar chaves
+        const mapped: Lead[] = data.map((r: Lead) => ({
+          id: String(r.id),
+          nome: r.nome,
+          telefone: r.telefone,
+          assunto: r.assunto,
+          plataforma: r.plataforma,
+          dataEntrada: r.dataEntrada,
+          status: r.status,
+          observacoes: r.observacoes,
+          descricao: r.descricao,
+        }))
+        setLeads(mapped)
+      } catch {
+        setLeads(mockLeads)
+      }
+    }
+    load()
+  }, [])
+
+  const onDragEnd = (result: DropResult) => {
+    const { destination, source, draggableId } = result
+    if (!destination) return
+    const sourceCol = source.droppableId
+    const destCol = destination.droppableId
+    if (sourceCol === destCol && source.index === destination.index) return
+    const prevLeads = leads
+    setLeads(prev => prev.map(l => l.id === draggableId ? { ...l, status: destCol as Lead['status'] } : l))
+    // persistir no backend
+    crm.leads.update(draggableId, { status: destCol as Lead['status'] } as Partial<Lead>)
+      .then(() => toast.success('Lead atualizado'))
+      .catch(() => {
+        toast.error('Falha ao atualizar lead')
+        setLeads(prevLeads)
+      })
   }
 
   return (
@@ -150,134 +232,161 @@ export default function CRM() {
         </Button>
       </div>
 
+      {/* Estatísticas */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Total de Leads</p>
+                <p className="text-2xl font-bold text-foreground">{stats.total}</p>
+              </div>
+              <Users className="h-8 w-8 text-primary" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Novos</p>
+                <p className="text-2xl font-bold text-blue-600">{stats.porStatus.novo || 0}</p>
+              </div>
+              <Badge variant="secondary" className="text-xs">Novos</Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Em Contato</p>
+                <p className="text-2xl font-bold text-yellow-600">{stats.porStatus.contato || 0}</p>
+              </div>
+              <Badge variant="secondary" className="text-xs">Contato</Badge>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-muted-foreground">Taxa de Conversão</p>
+                <p className="text-2xl font-bold text-green-600">{stats.taxaConversao}%</p>
+              </div>
+              <BarChart3 className="h-8 w-8 text-green-600" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* Kanban Board */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 md:gap-6">
         {/* Mobile: Scroll horizontal */}
         <div className="md:hidden -mx-4 px-4">
-          <div className="flex gap-4 pb-4 overflow-x-auto">
-            {kanbanColumns.map((column) => {
-              const columnLeads = getLeadsByStatus(column.id)
-              
-              return (
-                <div key={column.id} className="min-w-[280px] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-semibold text-foreground">{column.titulo}</h3>
-                    <Badge variant="secondary" className="text-xs">
-                      {columnLeads.length}
-                    </Badge>
+          <DragDropContext onDragEnd={onDragEnd}>
+            <div className="flex gap-4 pb-4 overflow-x-auto">
+              {kanbanColumns.map((column) => {
+                const columnLeads = grouped[column.id] || []
+                return (
+                  <div key={column.id} className="min-w-[280px] space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold text-foreground">{column.titulo}</h3>
+                      <Badge variant="secondary" className="text-xs">{columnLeads.length}</Badge>
+                    </div>
+                    <Droppable droppableId={column.id}>
+                      {(provided) => (
+                        <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-3">
+                          {columnLeads.map((lead, index) => {
+                            const datetime = formatDateTime(lead.dataEntrada)
+                            return (
+                              <Draggable draggableId={lead.id} index={index} key={lead.id}>
+                                {(drag) => (
+                                  <Card ref={drag.innerRef} {...drag.draggableProps} {...drag.dragHandleProps} className="cursor-pointer hover:shadow-elevated transition-shadow bg-gradient-card" onClick={() => openLeadDetail(lead)}>
+                                    <CardContent className="p-3">
+                                      <div className="space-y-2">
+                                        <div className="flex items-start justify-between">
+                                          <h4 className="font-medium text-sm text-foreground line-clamp-1">{lead.nome}</h4>
+                                          <div className={`${getPlataformaColor(lead.plataforma)} flex-shrink-0`}>{getPlataformaIcon(lead.plataforma)}</div>
+                                        </div>
+                                        <p className="text-xs text-muted-foreground line-clamp-2">{lead.descricao || lead.assunto}</p>
+                                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                          <span>{datetime.date}</span>
+                                          <span>{datetime.time}</span>
+                                        </div>
+                                      </div>
+                                    </CardContent>
+                                  </Card>
+                                )}
+                              </Draggable>
+                            )
+                          })}
+                          {provided.placeholder}
+                          {columnLeads.length === 0 && (
+                            <div className="text-center py-6 text-muted-foreground"><p className="text-sm">Nenhum lead</p></div>
+                          )}
+                        </div>
+                      )}
+                    </Droppable>
                   </div>
-                  
-                  <div className="space-y-3">
-                    {columnLeads.map((lead) => {
-                      const datetime = formatDateTime(lead.dataEntrada)
-                      
-                      return (
-                        <Card 
-                          key={lead.id}
-                          className="cursor-pointer hover:shadow-elevated transition-shadow bg-gradient-card"
-                          onClick={() => openLeadDetail(lead)}
-                        >
-                          <CardContent className="p-3">
-                            <div className="space-y-2">
-                              {/* Header */}
-                              <div className="flex items-start justify-between">
-                                <h4 className="font-medium text-sm text-foreground line-clamp-1">
-                                  {lead.nome}
-                                </h4>
-                                <div className={`${getPlataformaColor(lead.plataforma)} flex-shrink-0`}>
-                                  {getPlataformaIcon(lead.plataforma)}
-                                </div>
-                              </div>
-                              
-                              {/* Descrição */}
-                              <p className="text-xs text-muted-foreground line-clamp-2">
-                                {lead.descricao || lead.assunto}
-                              </p>
-                              
-                              {/* Footer */}
-                              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                <span>{datetime.date}</span>
-                                <span>{datetime.time}</span>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      )
-                    })}
-                    
-                    {columnLeads.length === 0 && (
-                      <div className="text-center py-6 text-muted-foreground">
-                        <p className="text-sm">Nenhum lead</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          </DragDropContext>
         </div>
 
         {/* Desktop: Grid layout */}
         <div className="hidden md:contents">
-          {kanbanColumns.map((column) => {
-            const columnLeads = getLeadsByStatus(column.id)
-            
-            return (
-              <div key={column.id} className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-foreground">{column.titulo}</h3>
-                  <Badge variant="secondary" className="text-xs">
-                    {columnLeads.length}
-                  </Badge>
+          <DragDropContext onDragEnd={onDragEnd}>
+            {kanbanColumns.map((column) => {
+              const columnLeads = grouped[column.id]
+              return (
+                <div key={column.id} className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-foreground">{column.titulo}</h3>
+                    <Badge variant="secondary" className="text-xs">{columnLeads.length}</Badge>
+                  </div>
+                  <Droppable droppableId={column.id}>
+                    {(provided) => (
+                      <div ref={provided.innerRef} {...provided.droppableProps} className="space-y-3">
+                        {columnLeads.map((lead, index) => {
+                          const datetime = formatDateTime(lead.dataEntrada)
+                          return (
+                            <Draggable draggableId={lead.id} index={index} key={lead.id}>
+                              {(drag) => (
+                                <Card ref={drag.innerRef} {...drag.draggableProps} {...drag.dragHandleProps} className="cursor-pointer hover:shadow-elevated transition-shadow bg-gradient-card" onClick={() => openLeadDetail(lead)}>
+                                  <CardContent className="p-4">
+                                    <div className="space-y-3">
+                                      <div className="flex items-start justify-between">
+                                        <h4 className="font-medium text-sm text-foreground line-clamp-1">{lead.nome}</h4>
+                                        <div className={`${getPlataformaColor(lead.plataforma)}`}>{getPlataformaIcon(lead.plataforma)}</div>
+                                      </div>
+                                      <p className="text-xs text-muted-foreground line-clamp-2">{lead.descricao || lead.assunto}</p>
+                                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                                        <span>{datetime.date}</span>
+                                        <span>{datetime.time}</span>
+                                      </div>
+                                    </div>
+                                  </CardContent>
+                                </Card>
+                              )}
+                            </Draggable>
+                          )
+                        })}
+                        {provided.placeholder}
+                        {columnLeads.length === 0 && (
+                          <div className="text-center py-8 text-muted-foreground"><p className="text-sm">Nenhum lead</p></div>
+                        )}
+                      </div>
+                    )}
+                  </Droppable>
                 </div>
-                
-                <div className="space-y-3">
-                  {columnLeads.map((lead) => {
-                    const datetime = formatDateTime(lead.dataEntrada)
-                    
-                    return (
-                      <Card 
-                        key={lead.id}
-                        className="cursor-pointer hover:shadow-elevated transition-shadow bg-gradient-card"
-                        onClick={() => openLeadDetail(lead)}
-                      >
-                        <CardContent className="p-4">
-                          <div className="space-y-3">
-                            {/* Header */}
-                            <div className="flex items-start justify-between">
-                              <h4 className="font-medium text-sm text-foreground line-clamp-1">
-                                {lead.nome}
-                              </h4>
-                              <div className={`${getPlataformaColor(lead.plataforma)}`}>
-                                {getPlataformaIcon(lead.plataforma)}
-                              </div>
-                            </div>
-                            
-                             {/* Descrição */}
-                             <p className="text-xs text-muted-foreground line-clamp-2">
-                               {lead.descricao || lead.assunto}
-                             </p>
-                            
-                            {/* Footer */}
-                            <div className="flex items-center justify-between text-xs text-muted-foreground">
-                              <span>{datetime.date}</span>
-                              <span>{datetime.time}</span>
-                            </div>
-                          </div>
-                        </CardContent>
-                      </Card>
-                    )
-                  })}
-                  
-                  {columnLeads.length === 0 && (
-                    <div className="text-center py-8 text-muted-foreground">
-                      <p className="text-sm">Nenhum lead</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )
-          })}
+              )
+            })}
+          </DragDropContext>
         </div>
       </div>
 
@@ -380,6 +489,16 @@ export default function CRM() {
                   <Button className="flex-1 bg-gradient-primary">
                     <CalendarIcon className="h-4 w-4 mr-2" />
                     Agendar Consultoria
+                  </Button>
+                  <Button 
+                    variant="destructive" 
+                    onClick={() => {
+                      deleteLead(selectedLead.id)
+                      setIsDialogOpen(false)
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4 mr-2" />
+                    Excluir
                   </Button>
                 </div>
               </div>

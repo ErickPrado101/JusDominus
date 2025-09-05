@@ -1,4 +1,25 @@
 // Configuração da API
+import type { 
+  RegisterData, 
+  AtendimentoCreateData, 
+  ClienteCreateData, 
+  LeadCreateData, 
+  AgendamentoCreateData, 
+  Configuracoes, 
+  NotificacoesConfig, 
+  PerfilUpdateData,
+  ApiResponse,
+  PaginatedResponse,
+  User,
+  Atendimento,
+  Cliente,
+  Lead,
+  Agendamento,
+  DashboardStats,
+  ChartData,
+  Perfil
+} from '@/types/api';
+
 const API_BASE_URL = import.meta.env?.VITE_API_URL || 'http://localhost:3001/api';
 
 // Classe para gerenciar requisições HTTP
@@ -37,7 +58,7 @@ class ApiClient {
   }
 
   // Método genérico para requisições
-  private async request(endpoint: string, options: RequestInit = {}) {
+  private async request<T = unknown>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const url = `${this.baseURL}${endpoint}`;
     
     const response = await fetch(url, {
@@ -54,30 +75,30 @@ class ApiClient {
       throw new Error(data.error || `HTTP ${response.status}`);
     }
 
-    return data;
+    return data as T;
   }
 
   // Métodos HTTP
-  async get(endpoint: string) {
-    return this.request(endpoint, { method: 'GET' });
+  async get<T = unknown>(endpoint: string): Promise<T> {
+    return this.request<T>(endpoint, { method: 'GET' });
   }
 
-  async post(endpoint: string, body?: any) {
-    return this.request(endpoint, {
+  async post<T = unknown>(endpoint: string, body?: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
     });
   }
 
-  async put(endpoint: string, body?: any) {
-    return this.request(endpoint, {
+  async put<T = unknown>(endpoint: string, body?: unknown): Promise<T> {
+    return this.request<T>(endpoint, {
       method: 'PUT',
       body: body ? JSON.stringify(body) : undefined,
     });
   }
 
-  async delete(endpoint: string) {
-    return this.request(endpoint, { method: 'DELETE' });
+  async delete<T = unknown>(endpoint: string): Promise<T> {
+    return this.request<T>(endpoint, { method: 'DELETE' });
   }
 }
 
@@ -90,36 +111,36 @@ export const api = new ApiClient();
 
 // Autenticação
 export const auth = {
-  login: async (email: string, password: string) => {
-    const response = await api.post('/auth/login', { email, password });
+  login: async (email: string, password: string): Promise<{ user: User; token: string }> => {
+    const response = await api.post<{ user: User; token: string }>('/auth/login', { email, password });
     if (response.token) {
       api.setToken(response.token);
     }
     return response;
   },
 
-  register: async (userData: any) => {
-    const response = await api.post('/auth/register', userData);
-    if (response.token) {
-      api.setToken(response.token);
+  register: async (userData: RegisterData): Promise<ApiResponse<{ user: User; token: string }>> => {
+    const response = await api.post<ApiResponse<{ user: User; token: string }>>('/auth/register', userData);
+    if (response.data?.token) {
+      api.setToken(response.data.token);
     }
     return response;
   },
 
-  logout: async () => {
+  logout: async (): Promise<void> => {
     try {
-      await api.post('/auth/logout');
+      await api.post<ApiResponse<void>>('/auth/logout');
     } finally {
       api.removeToken();
     }
   },
 
-  getCurrentUser: async () => {
-    return api.get('/auth/me');
+  getCurrentUser: async (): Promise<User> => {
+    return api.get<User>('/auth/me');
   },
 
-  changePassword: async (currentPassword: string, newPassword: string) => {
-    return api.put('/auth/change-password', {
+  changePassword: async (currentPassword: string, newPassword: string): Promise<ApiResponse<void>> => {
+    return api.put<ApiResponse<void>>('/auth/change-password', {
       currentPassword,
       newPassword,
     });
@@ -134,7 +155,7 @@ export const getAtendimentos = async (params?: {
   search?: string;
   data_inicio?: string;
   data_fim?: string;
-}) => {
+}): Promise<PaginatedResponse<Atendimento>> => {
   const searchParams = new URLSearchParams();
   
   if (params) {
@@ -148,27 +169,27 @@ export const getAtendimentos = async (params?: {
   const queryString = searchParams.toString();
   const endpoint = `/atendimentos${queryString ? `?${queryString}` : ''}`;
   
-  return api.get(endpoint);
+  return api.get<PaginatedResponse<Atendimento>>(endpoint);
 };
 
-export const getAtendimento = async (id: string) => {
-  return api.get(`/atendimentos/${id}`);
+export const getAtendimento = async (id: string): Promise<Atendimento> => {
+  return api.get<Atendimento>(`/atendimentos/${id}`);
 };
 
-export const createAtendimento = async (atendimento: any) => {
-  return api.post('/atendimentos', atendimento);
+export const createAtendimento = async (atendimento: AtendimentoCreateData): Promise<ApiResponse<Atendimento>> => {
+  return api.post<ApiResponse<Atendimento>>('/atendimentos', atendimento);
 };
 
-export const updateAtendimento = async (id: string, atendimento: any) => {
-  return api.put(`/atendimentos/${id}`, atendimento);
+export const updateAtendimento = async (id: string, atendimento: Partial<AtendimentoCreateData>): Promise<ApiResponse<Atendimento>> => {
+  return api.put<ApiResponse<Atendimento>>(`/atendimentos/${id}`, atendimento);
 };
 
-export const deleteAtendimento = async (id: string) => {
-  return api.delete(`/atendimentos/${id}`);
+export const deleteAtendimento = async (id: string): Promise<ApiResponse<void>> => {
+  return api.delete<ApiResponse<void>>(`/atendimentos/${id}`);
 };
 
-export const getAtendimentosStats = async () => {
-  return api.get('/atendimentos/stats/overview');
+export const getAtendimentosStats = async (): Promise<DashboardStats> => {
+  return api.get<DashboardStats>('/atendimentos/stats/overview');
 };
 
 // Clientes
@@ -178,7 +199,7 @@ export const clientes = {
     limit?: number;
     search?: string;
     tipo_pessoa?: string;
-  }) => {
+  }): Promise<PaginatedResponse<Cliente>> => {
     const searchParams = new URLSearchParams();
     
     if (params) {
@@ -192,31 +213,31 @@ export const clientes = {
     const queryString = searchParams.toString();
     const endpoint = `/clientes${queryString ? `?${queryString}` : ''}`;
     
-    return api.get(endpoint);
+    return api.get<PaginatedResponse<Cliente>>(endpoint);
   },
 
-  get: async (id: string) => {
-    return api.get(`/clientes/${id}`);
+  get: async (id: string): Promise<Cliente> => {
+    return api.get<Cliente>(`/clientes/${id}`);
   },
 
-  create: async (cliente: any) => {
-    return api.post('/clientes', cliente);
+  create: async (cliente: ClienteCreateData): Promise<ApiResponse<Cliente>> => {
+    return api.post<ApiResponse<Cliente>>('/clientes', cliente);
   },
 
-  update: async (id: string, cliente: any) => {
-    return api.put(`/clientes/${id}`, cliente);
+  update: async (id: string, cliente: Partial<ClienteCreateData>): Promise<ApiResponse<Cliente>> => {
+    return api.put<ApiResponse<Cliente>>(`/clientes/${id}`, cliente);
   },
 
-  delete: async (id: string) => {
-    return api.delete(`/clientes/${id}`);
+  delete: async (id: string): Promise<ApiResponse<void>> => {
+    return api.delete<ApiResponse<void>>(`/clientes/${id}`);
   },
 
-  autocomplete: async (query: string) => {
-    return api.get(`/clientes/search/autocomplete?q=${encodeURIComponent(query)}`);
+  autocomplete: async (query: string): Promise<Cliente[]> => {
+    return api.get<Cliente[]>(`/clientes/search/autocomplete?q=${encodeURIComponent(query)}`);
   },
 
-  stats: async () => {
-    return api.get('/clientes/stats/overview');
+  stats: async (): Promise<DashboardStats> => {
+    return api.get<DashboardStats>('/clientes/stats/overview');
   },
 };
 
@@ -231,7 +252,7 @@ export const crm = {
       search?: string;
       data_inicio?: string;
       data_fim?: string;
-    }) => {
+    }): Promise<PaginatedResponse<Lead>> => {
       const searchParams = new URLSearchParams();
       
       if (params) {
@@ -245,37 +266,37 @@ export const crm = {
       const queryString = searchParams.toString();
       const endpoint = `/crm/leads${queryString ? `?${queryString}` : ''}`;
       
-      return api.get(endpoint);
+      return api.get<PaginatedResponse<Lead>>(endpoint);
     },
 
-    get: async (id: string) => {
-      return api.get(`/crm/leads/${id}`);
+    get: async (id: string): Promise<Lead> => {
+      return api.get<Lead>(`/crm/leads/${id}`);
     },
 
-    create: async (lead: any) => {
-      return api.post('/crm/leads', lead);
+    create: async (lead: LeadCreateData): Promise<ApiResponse<Lead>> => {
+      return api.post<ApiResponse<Lead>>('/crm/leads', lead);
     },
 
-    update: async (id: string, lead: any) => {
-      return api.put(`/crm/leads/${id}`, lead);
+    update: async (id: string, lead: Partial<LeadCreateData>): Promise<ApiResponse<Lead>> => {
+      return api.put<ApiResponse<Lead>>(`/crm/leads/${id}`, lead);
     },
 
-    delete: async (id: string) => {
-      return api.delete(`/crm/leads/${id}`);
+    delete: async (id: string): Promise<ApiResponse<void>> => {
+      return api.delete<ApiResponse<void>>(`/crm/leads/${id}`);
     },
 
-    convert: async (id: string) => {
-      return api.post(`/crm/leads/${id}/convert`);
+    convert: async (id: string): Promise<ApiResponse<Cliente>> => {
+      return api.post<ApiResponse<Cliente>>(`/crm/leads/${id}/convert`);
     },
   },
 
-  stats: async (periodo?: string) => {
+  stats: async (periodo?: string): Promise<DashboardStats> => {
     const endpoint = `/crm/stats${periodo ? `?periodo=${periodo}` : ''}`;
-    return api.get(endpoint);
+    return api.get<DashboardStats>(endpoint);
   },
 
-  funil: async () => {
-    return api.get('/crm/funil');
+  funil: async (): Promise<ChartData[]> => {
+    return api.get<ChartData[]>('/crm/funil');
   },
 };
 
@@ -288,7 +309,7 @@ export const agenda = {
     status?: string;
     cliente_id?: string;
     advogado_id?: string;
-  }) => {
+  }): Promise<Agendamento[]> => {
     const searchParams = new URLSearchParams();
     
     if (params) {
@@ -302,128 +323,130 @@ export const agenda = {
     const queryString = searchParams.toString();
     const endpoint = `/agenda${queryString ? `?${queryString}` : ''}`;
     
-    return api.get(endpoint);
+    return api.get<Agendamento[]>(endpoint);
   },
 
-  get: async (id: string) => {
-    return api.get(`/agenda/${id}`);
+  get: async (id: string): Promise<Agendamento> => {
+    return api.get<Agendamento>(`/agenda/${id}`);
   },
 
-  create: async (agendamento: any) => {
-    return api.post('/agenda', agendamento);
+  create: async (agendamento: AgendamentoCreateData): Promise<ApiResponse<Agendamento>> => {
+    return api.post<ApiResponse<Agendamento>>('/agenda', agendamento);
   },
 
-  update: async (id: string, agendamento: any) => {
-    return api.put(`/agenda/${id}`, agendamento);
+  update: async (id: string, agendamento: Partial<AgendamentoCreateData>): Promise<ApiResponse<Agendamento>> => {
+    return api.put<ApiResponse<Agendamento>>(`/agenda/${id}`, agendamento);
   },
 
-  delete: async (id: string) => {
-    return api.delete(`/agenda/${id}`);
+  delete: async (id: string): Promise<ApiResponse<void>> => {
+    return api.delete<ApiResponse<void>>(`/agenda/${id}`);
   },
 
-  hoje: async () => {
-    return api.get('/agenda/hoje/list');
+  hoje: async (): Promise<Agendamento[]> => {
+    return api.get<Agendamento[]>('/agenda/hoje/list');
   },
 
-  proximos: async (limit?: number) => {
+  proximos: async (limit?: number): Promise<Agendamento[]> => {
     const endpoint = `/agenda/proximos/list${limit ? `?limit=${limit}` : ''}`;
-    return api.get(endpoint);
+    return api.get<Agendamento[]>(endpoint);
   },
 };
 
 // Dashboard
 export const dashboard = {
-  stats: async (periodo?: string) => {
+  stats: async (periodo?: string): Promise<DashboardStats> => {
     const endpoint = `/dashboard/stats${periodo ? `?periodo=${periodo}` : ''}`;
-    return api.get(endpoint);
+    return api.get<DashboardStats>(endpoint);
   },
 
-  chartData: async (periodo?: string) => {
+  chartData: async (periodo?: string): Promise<ChartData[]> => {
     const endpoint = `/dashboard/chart-data${periodo ? `?periodo=${periodo}` : ''}`;
-    return api.get(endpoint);
+    return api.get<ChartData[]>(endpoint);
   },
 
-  proximosAgendamentos: async (limit?: number) => {
+  proximosAgendamentos: async (limit?: number): Promise<Agendamento[]> => {
     const endpoint = `/dashboard/proximos-agendamentos${limit ? `?limit=${limit}` : ''}`;
-    return api.get(endpoint);
+    return api.get<Agendamento[]>(endpoint);
   },
 
-  leadsPorOrigem: async (periodo?: string) => {
+  leadsPorOrigem: async (periodo?: string): Promise<ChartData[]> => {
     const endpoint = `/dashboard/leads-por-origem${periodo ? `?periodo=${periodo}` : ''}`;
-    return api.get(endpoint);
+    return api.get<ChartData[]>(endpoint);
   },
 
-  atividadesRecentes: async (limit?: number) => {
+  atividadesRecentes: async (limit?: number): Promise<unknown[]> => {
     const endpoint = `/dashboard/atividades-recentes${limit ? `?limit=${limit}` : ''}`;
-    return api.get(endpoint);
+    return api.get<unknown[]>(endpoint);
   },
 };
 
 // Configurações
 export const configuracoes = {
-  get: async () => {
-    return api.get('/configuracoes');
+  get: async (): Promise<Configuracoes> => {
+    return api.get<Configuracoes>('/configuracoes');
   },
 
-  update: async (config: any) => {
-    return api.put('/configuracoes', config);
+  update: async (config: Partial<Configuracoes>): Promise<ApiResponse<Configuracoes>> => {
+    return api.put<ApiResponse<Configuracoes>>('/configuracoes', config);
   },
 
-  getNotificacoes: async () => {
-    return api.get('/configuracoes/notificacoes');
+  getNotificacoes: async (): Promise<NotificacoesConfig> => {
+    return api.get<NotificacoesConfig>('/configuracoes/notificacoes');
   },
 
-  updateNotificacoes: async (config: any) => {
-    return api.put('/configuracoes/notificacoes', config);
+  updateNotificacoes: async (config: Partial<NotificacoesConfig>): Promise<ApiResponse<NotificacoesConfig>> => {
+    return api.put<ApiResponse<NotificacoesConfig>>('/configuracoes/notificacoes', config);
   },
 
-  backup: async () => {
-    return api.post('/configuracoes/backup');
+  backup: async (): Promise<ApiResponse<{ message: string }>> => {
+    return api.post<ApiResponse<{ message: string }>>('/configuracoes/backup');
   },
 
-  limparCache: async () => {
-    return api.post('/configuracoes/limpar-cache');
+  limparCache: async (): Promise<ApiResponse<{ message: string }>> => {
+    return api.post<ApiResponse<{ message: string }>>('/configuracoes/limpar-cache');
   },
 };
 
 // Perfil
 export const perfil = {
-  get: async () => {
-    return api.get('/perfil');
+  get: async (): Promise<Perfil> => {
+    return api.get<Perfil>('/perfil');
   },
 
-  update: async (perfil: any) => {
-    return api.put('/perfil', perfil);
+  update: async (perfil: PerfilUpdateData): Promise<ApiResponse<Perfil>> => {
+    return api.put<ApiResponse<Perfil>>('/perfil', perfil);
   },
 
-  changePassword: async (currentPassword: string, newPassword: string, confirmPassword: string) => {
-    return api.put('/perfil/senha', {
+  changePassword: async (currentPassword: string, newPassword: string, confirmPassword: string): Promise<ApiResponse<{ message: string }>> => {
+    return api.put<ApiResponse<{ message: string }>>('/perfil/senha', {
       current_password: currentPassword,
       new_password: newPassword,
       confirm_password: confirmPassword,
     });
   },
 
-  uploadFoto: async (file: File) => {
+  uploadFoto: async (file: File): Promise<ApiResponse<{ message: string; fileName?: string }>> => {
     // Implementação de upload será adicionada futuramente
-    return api.post('/perfil/foto');
+    // TODO: Implement actual file upload logic with file parameter
+    // Currently file parameter is used for future implementation
+    return api.post<ApiResponse<{ message: string; fileName?: string }>>('/perfil/foto', { fileName: file.name, fileSize: file.size });
   },
 
-  getAtividades: async (limit?: number) => {
+  getAtividades: async (limit?: number): Promise<unknown[]> => {
     const endpoint = `/perfil/atividades${limit ? `?limit=${limit}` : ''}`;
-    return api.get(endpoint);
+    return api.get<unknown[]>(endpoint);
   },
 
-  desativar: async (password: string, motivo?: string) => {
-    return api.post('/perfil/desativar', { password, motivo });
+  desativar: async (password: string, motivo?: string): Promise<ApiResponse<{ message: string }>> => {
+    return api.post<ApiResponse<{ message: string }>>('/perfil/desativar', { password, motivo });
   },
 };
 
 // Utilitários
 export const utils = {
   // Health check da API
-  healthCheck: async () => {
-    return fetch(`${API_BASE_URL.replace('/api', '')}/health`).then(res => res.json());
+  healthCheck: async (): Promise<{ status: string; timestamp: string; environment?: string }> => {
+    return fetch(`${API_BASE_URL.replace('/api', '')}/health`).then(res => res.json() as Promise<{ status: string; timestamp: string; environment?: string }>);
   },
 
   // Verificar se API está online
@@ -455,5 +478,48 @@ export const utils = {
 
 //   return isOnline;
 // };
+
+// Billing
+export const billing = {
+  list: async (params?: {
+    page?: number;
+    limit?: number;
+    status?: 'all' | 'open' | 'paid';
+    search?: string;
+    from?: string;
+    to?: string;
+  }): Promise<{ invoices: any[]; pagination: any }> => {
+    const searchParams = new URLSearchParams();
+    
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          searchParams.append(key, value.toString());
+        }
+      });
+    }
+
+    const queryString = searchParams.toString();
+    const endpoint = `/billing/invoices${queryString ? `?${queryString}` : ''}`;
+    
+    return api.get<{ invoices: any[]; pagination: any }>(endpoint);
+  },
+
+  create: async (data: {
+    customer: string;
+    amount: number;
+    description?: string;
+  }): Promise<{ invoice: any }> => {
+    return api.post<{ invoice: any }>('/billing/invoices', data);
+  },
+
+  pay: async (id: string): Promise<{ invoice: any }> => {
+    return api.post<{ invoice: any }>(`/billing/invoices/${id}/pay`);
+  },
+
+  getSummary: async (days: number = 7): Promise<{ data: any[] }> => {
+    return api.get<{ data: any[] }>(`/billing/summary?days=${days}`);
+  }
+};
 
 export default api;

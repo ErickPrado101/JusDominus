@@ -143,7 +143,7 @@ router.post('/register', async (req, res, next) => {
 // GET /me - Obter dados do usuário atual
 router.get('/me', authenticateToken, async (req, res, next) => {
   try {
-    const result = await query('SELECT id, name, email, role, created_at FROM users WHERE id = ?', [req.user.userId]);
+    const result = await query('SELECT id, name, email, role, created_at FROM users WHERE id = ?', [req.user.id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({

@@ -3,6 +3,16 @@ const path = require('path');
 
 // Função para detectar qual banco usar
 function getDatabaseConfig() {
+  // Supabase (stub) se variáveis estiverem definidas
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_KEY) {
+    console.log('🟣 Supabase configurado - usando modo stub via PostgreSQL driver');
+    // Reutiliza módulo PostgreSQL, assumindo que SUPABASE_* aponta para um Postgres gerenciado
+    return {
+      type: 'supabase',
+      module: require('./database')
+    };
+  }
+
   // Tentar SQLite primeiro (desenvolvimento local)
   try {
     require('sqlite3');

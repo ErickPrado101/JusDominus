@@ -1,32 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { auth } from '@/lib/api';
-
-interface User {
-  id: number;
-  email: string;
-  name: string;
-  role: string;
-  escritorio?: {
-    nome: string;
-    telefone: string;
-    endereco: string;
-    cnpj: string;
-  };
-  advogado?: {
-    oab: string;
-    telefone: string;
-    endereco: string;
-    especialidades: string;
-    bio: string;
-    escritorio_id: number;
-  };
-}
+import type { User, RegisterData } from '@/types/api';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (userData: any) => Promise<void>;
+  register: (userData: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   updateUser: (userData: Partial<User>) => void;
 }
@@ -50,8 +30,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           const userData = await auth.getCurrentUser();
           setUser(userData);
         }
-      } catch (error) {
-        console.error('Erro ao verificar autenticação:', error);
+      } catch {
+        // Se houver erro, remover token inválido
         localStorage.removeItem('auth_token');
       } finally {
         setLoading(false);
@@ -62,30 +42,18 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await auth.login(email, password);
-      setUser(response.user);
-    } catch (error) {
-      console.error('Erro no login:', error);
-      throw error;
-    }
+    const response = await auth.login(email, password);
+    setUser(response.user);
   };
 
-  const register = async (userData: any) => {
-    try {
-      const response = await auth.register(userData);
-      setUser(response.user);
-    } catch (error) {
-      console.error('Erro no registro:', error);
-      throw error;
-    }
+  const register = async (userData: RegisterData) => {
+    const response = await auth.register(userData);
+    setUser(response.user);
   };
 
   const logout = async () => {
     try {
       await auth.logout();
-    } catch (error) {
-      console.error('Erro no logout:', error);
     } finally {
       setUser(null);
     }
@@ -111,6 +79,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {

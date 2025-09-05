@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { api } from '../lib/api';
+import { toast } from '@/components/ui/sonner'
 import { Button } from '../components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '../components/ui/alert-dialog'
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 
@@ -23,18 +25,20 @@ export default function Advogados() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', oab: '', telefone: '', endereco: '', especialidades: '' });
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState<Advogado | null>(null)
+  const [deleting, setDeleting] = useState<Advogado | null>(null)
 
-  async function fetchAdvogados() {
+  const fetchAdvogados = useCallback(async () => {
     try {
       setLoading(true);
       const res = await api.get('/advogados');
       setAdvogados(res.advogados || []);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Handle fetch error silently for now
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   async function createAdvogado() {
     try {
@@ -44,16 +48,49 @@ export default function Advogados() {
       setOpen(false);
       setForm({ name: '', email: '', oab: '', telefone: '', endereco: '', especialidades: '' });
       fetchAdvogados();
-    } catch (e) {
-      console.error(e);
+      toast.success('Advogado criado com sucesso')
+    } catch {
+      // Handle create error silently for now
+      toast.error('Falha ao criar advogado')
     } finally {
       setSaving(false);
     }
   }
 
+  async function updateAdvogado() {
+    if (!editing) return
+    try {
+      setSaving(true)
+      const payload = { ...form }
+      await api.put(`/advogados/${editing.id}`, payload)
+      setOpen(false)
+      setEditing(null)
+      setForm({ name: '', email: '', oab: '', telefone: '', endereco: '', especialidades: '' })
+      fetchAdvogados()
+      toast.success('Advogado atualizado')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteAdvogado() {
+    if (!deleting) return
+    try {
+      console.log(`Tentando excluir advogado com ID: ${deleting.id}`)
+      const response = await api.delete(`/advogados/${deleting.id}`)
+      console.log('Resposta da exclusão:', response)
+      setDeleting(null)
+      fetchAdvogados()
+      toast.success('Advogado excluído')
+    } catch (error) {
+      console.error('Erro ao excluir advogado:', error)
+      toast.error('Falha ao excluir advogado')
+    }
+  }
+
   useEffect(() => {
     fetchAdvogados();
-  }, []);
+  }, [fetchAdvogados]);
 
   return (
     <div className="p-4 md:p-6 space-y-4">
@@ -65,7 +102,7 @@ export default function Advogados() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Novo Advogado</DialogTitle>
+              <DialogTitle>{editing ? 'Editar Advogado' : 'Novo Advogado'}</DialogTitle>
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
@@ -94,7 +131,11 @@ export default function Advogados() {
               </div>
             </div>
             <DialogFooter>
-              <Button disabled={saving} onClick={createAdvogado}>{saving ? 'Salvando...' : 'Salvar'}</Button>
+              {editing ? (
+                <Button disabled={saving} onClick={updateAdvogado}>{saving ? 'Salvando...' : 'Atualizar'}</Button>
+              ) : (
+                <Button disabled={saving} onClick={createAdvogado}>{saving ? 'Salvando...' : 'Salvar'}</Button>
+              )}
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -119,6 +160,26 @@ export default function Advogados() {
                     {a.especialidades && (
                       <div className="text-sm text-muted-foreground">Especialidades: {a.especialidades}</div>
                     )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => { setEditing(a); setForm({ name: a.name, email: a.email, oab: a.oab || '', telefone: a.telefone || '', endereco: a.endereco || '', especialidades: a.especialidades || '' }); setOpen(true) }}>Editar</Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="destructive" size="sm" onClick={() => setDeleting(a)}>Excluir</Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Excluir advogado?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Esta ação excluirá permanentemente o advogado e todos os seus dados. Deseja continuar?
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel onClick={() => setDeleting(null)}>Cancelar</AlertDialogCancel>
+                          <AlertDialogAction onClick={deleteAdvogado}>Confirmar</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
                 </div>
               ))}

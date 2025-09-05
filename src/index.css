@@ -113,6 +113,22 @@ All colors MUST be HSL.
     --sidebar-border: 240 100% 12%;
     --sidebar-ring: 280 85% 75%;
   }
+
+  /* Melhor contraste em telas pequenas */
+  @media (max-width: 640px) {
+    :root {
+      --background: 0 0% 100%;
+      --foreground: 240 100% 10%;
+      --card: 0 0% 100%;
+      --card-foreground: 240 100% 10%;
+      --muted-foreground: 240 15% 35%;
+      --border: 240 10% 80%;
+      --ring: 240 100% 25%;
+      --primary: 240 100% 22%;
+      --primary-foreground: 0 0% 100%;
+      --accent-foreground: 280 85% 18%;
+    }
+  }
 }
 
 @layer base {

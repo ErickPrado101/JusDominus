@@ -56,84 +56,79 @@ router.get('/leads', authenticateToken, async (req, res, next) => {
     `;
     
     const queryParams = [];
-    let paramCounter = 1;
 
     // Filtros
     if (status && status !== 'todos') {
-      baseQuery += ` AND status = $${paramCounter}`;
+      baseQuery += ` AND status = ?`;
       queryParams.push(status);
-      paramCounter++;
     }
 
     if (plataforma && plataforma !== 'todas') {
-      baseQuery += ` AND plataforma = $${paramCounter}`;
+      baseQuery += ` AND plataforma = ?`;
       queryParams.push(plataforma);
-      paramCounter++;
     }
 
     if (search) {
       baseQuery += ` AND (
-        nome ILIKE $${paramCounter} 
-        OR telefone ILIKE $${paramCounter}
-        OR email ILIKE $${paramCounter}
-        OR assunto ILIKE $${paramCounter}
-        OR observacoes ILIKE $${paramCounter}
+        nome LIKE ? 
+        OR telefone LIKE ?
+        OR email LIKE ?
+        OR assunto LIKE ?
+        OR observacoes LIKE ?
       )`;
-      queryParams.push(`%${search}%`);
-      paramCounter++;
+      const searchPattern = `%${search}%`;
+      queryParams.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
     }
 
     if (data_inicio) {
-      baseQuery += ` AND data_entrada >= $${paramCounter}`;
+      baseQuery += ` AND data_entrada >= ?`;
       queryParams.push(data_inicio);
-      paramCounter++;
     }
 
     if (data_fim) {
-      baseQuery += ` AND data_entrada <= $${paramCounter}`;
+      baseQuery += ` AND data_entrada <= ?`;
       queryParams.push(data_fim);
-      paramCounter++;
     }
 
     // Ordenação e paginação
     baseQuery += ` ORDER BY data_entrada DESC`;
     
     const offset = (page - 1) * limit;
-    baseQuery += ` LIMIT $${paramCounter} OFFSET $${paramCounter + 1}`;
+    baseQuery += ` LIMIT ? OFFSET ?`;
     queryParams.push(limit, offset);
 
     const result = await query(baseQuery, queryParams);
 
     // Contar total
     let countQuery = `SELECT COUNT(*) as total FROM leads WHERE 1=1`;
-    const countParams = queryParams.slice(0, -2);
+    const countParams = [];
     
-    let countParamCounter = 1;
     if (status && status !== 'todos') {
-      countQuery += ` AND status = $${countParamCounter}`;
-      countParamCounter++;
+      countQuery += ` AND status = ?`;
+      countParams.push(status);
     }
     if (plataforma && plataforma !== 'todas') {
-      countQuery += ` AND plataforma = $${countParamCounter}`;
-      countParamCounter++;
+      countQuery += ` AND plataforma = ?`;
+      countParams.push(plataforma);
     }
     if (search) {
       countQuery += ` AND (
-        nome ILIKE $${countParamCounter} 
-        OR telefone ILIKE $${countParamCounter}
-        OR email ILIKE $${countParamCounter}
-        OR assunto ILIKE $${countParamCounter}
-        OR observacoes ILIKE $${countParamCounter}
+        nome LIKE ? 
+        OR telefone LIKE ?
+        OR email LIKE ?
+        OR assunto LIKE ?
+        OR observacoes LIKE ?
       )`;
-      countParamCounter++;
+      const searchPattern = `%${search}%`;
+      countParams.push(searchPattern, searchPattern, searchPattern, searchPattern, searchPattern);
     }
     if (data_inicio) {
-      countQuery += ` AND data_entrada >= $${countParamCounter}`;
-      countParamCounter++;
+      countQuery += ` AND data_entrada >= ?`;
+      countParams.push(data_inicio);
     }
     if (data_fim) {
-      countQuery += ` AND data_entrada <= $${countParamCounter}`;
-      countParamCounter++;
+      countQuery += ` AND data_entrada <= ?`;
+      countParams.push(data_fim);
     }
 
     const countResult = await query(countQuery, countParams);
@@ -160,7 +155,7 @@ router.get('/leads/:id', authenticateToken, async (req, res, next) => {
     const { id } = req.params;
 
     const result = await query(
-      'SELECT * FROM leads WHERE id = $1',
+      'SELECT * FROM leads WHERE id = ?',
       [id]
     );
 
@@ -204,8 +199,8 @@ router.post('/leads', authenticateToken, async (req, res, next) => {
       INSERT INTO leads (
         id, nome, telefone, email, assunto, plataforma, status, 
         observacoes, descricao, origem, data_entrada, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), $11)
-      RETURNING *
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)
+      
     `, [
       leadId, nome, telefone, email, assunto, plataforma, 
       status, observacoes, descricao, origem, req.user.id
@@ -237,7 +232,7 @@ router.put('/leads/:id', authenticateToken, async (req, res, next) => {
     }
 
     // Verificar se lead existe
-    const leadExists = await query('SELECT id FROM leads WHERE id = $1', [id]);
+    const leadExists = await query('SELECT id FROM leads WHERE id = ?', [id]);
     if (leadExists.rows.length === 0) {
       return res.status(404).json({ error: 'Lead não encontrado' });
     }
@@ -245,13 +240,11 @@ router.put('/leads/:id', authenticateToken, async (req, res, next) => {
     // Construir query de update
     const updates = [];
     const values = [];
-    let paramCounter = 1;
 
     Object.entries(value).forEach(([key, val]) => {
       if (val !== undefined) {
-        updates.push(`${key} = $${paramCounter}`);
+        updates.push(`${key} = ?`);
         values.push(val);
-        paramCounter++;
       }
     });
 
@@ -265,12 +258,14 @@ router.put('/leads/:id', authenticateToken, async (req, res, next) => {
     const updateQuery = `
       UPDATE leads 
       SET ${updates.join(', ')}
-      WHERE id = $${paramCounter}
-      RETURNING *
+      WHERE id = ?
     `;
 
-    const result = await query(updateQuery, values);
-    const lead = result.rows[0];
+    await query(updateQuery, values);
+    
+    // Buscar o lead atualizado
+    const leadResult = await query('SELECT * FROM leads WHERE id = ?', [id]);
+    const lead = leadResult.rows[0];
 
     res.json({
       message: 'Lead atualizado com sucesso',
@@ -288,7 +283,7 @@ router.post('/leads/:id/convert', authenticateToken, async (req, res, next) => {
     const { id } = req.params;
 
     // Buscar lead
-    const leadResult = await query('SELECT * FROM leads WHERE id = $1', [id]);
+    const leadResult = await query('SELECT * FROM leads WHERE id = ?', [id]);
     if (leadResult.rows.length === 0) {
       return res.status(404).json({ error: 'Lead não encontrado' });
     }
@@ -301,8 +296,8 @@ router.post('/leads/:id/convert', authenticateToken, async (req, res, next) => {
       const clienteResult = await client.query(`
         INSERT INTO clientes (
           name, telefone, email, endereco, observacoes, created_by
-        ) VALUES ($1, $2, $3, $4, $5, $6)
-        RETURNING *
+        ) VALUES (?, ?, ?, ?, ?, ?)
+        
       `, [
         lead.nome,
         lead.telefone,
@@ -316,7 +311,7 @@ router.post('/leads/:id/convert', authenticateToken, async (req, res, next) => {
 
       // Atualizar status do lead
       await client.query(
-        'UPDATE leads SET status = $1, updated_at = NOW() WHERE id = $2',
+        'UPDATE leads SET status = ?, updated_at = NOW() WHERE id = ?',
         ['concluido', id]
       );
 
@@ -338,15 +333,13 @@ router.delete('/leads/:id', authenticateToken, async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const result = await query(
-      'DELETE FROM leads WHERE id = $1 RETURNING id',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
+    const exists = await query('SELECT id FROM leads WHERE id = ?', [id]);
+    if (exists.rows.length === 0) {
       return res.status(404).json({ error: 'Lead não encontrado' });
     }
 
+    await query('DELETE FROM leads WHERE id = ?', [id]);
+    
     res.json({ message: 'Lead deletado com sucesso' });
 
   } catch (error) {

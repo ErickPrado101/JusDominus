@@ -34,7 +34,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
     // Buscar dados básicos do usuário
     const userResult = await query(`
       SELECT id, email, name, role, created_at, updated_at
-      FROM users WHERE id = $1
+      FROM users WHERE id = ?
     `, [userId]);
 
     if (userResult.rows.length === 0) {
@@ -48,7 +48,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
     if (user.role === 'escritorio') {
       const escritorioResult = await query(`
         SELECT nome, telefone, endereco, cnpj
-        FROM escritorios WHERE user_id = $1
+        FROM escritorios WHERE user_id = ?
       `, [userId]);
 
       if (escritorioResult.rows.length > 0) {
@@ -64,7 +64,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
     } else if (user.role === 'advogado') {
       const advogadoResult = await query(`
         SELECT oab, telefone, endereco, especialidades, bio, escritorio_id
-        FROM advogados WHERE user_id = $1
+        FROM advogados WHERE user_id = ?
       `, [userId]);
 
       if (advogadoResult.rows.length > 0) {
@@ -84,7 +84,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
           const escritorioResult = await query(`
             SELECT e.nome as escritorio_nome
             FROM escritorios e 
-            WHERE e.user_id = $1
+            WHERE e.user_id = ?
           `, [advogado.escritorio_id]);
 
           if (escritorioResult.rows.length > 0) {
@@ -97,9 +97,9 @@ router.get('/', authenticateToken, async (req, res, next) => {
     // Buscar estatísticas do usuário
     const statsResult = await query(`
       SELECT 
-        (SELECT COUNT(*) FROM atendimentos WHERE advogado_id = $1) as total_atendimentos,
-        (SELECT COUNT(*) FROM clientes WHERE created_by = $1) as total_clientes,
-        (SELECT COUNT(*) FROM leads WHERE created_by = $1) as total_leads
+        (SELECT COUNT(*) FROM atendimentos WHERE advogado_id = ?) as total_atendimentos,
+        (SELECT COUNT(*) FROM clientes WHERE created_by = ?) as total_clientes,
+        (SELECT COUNT(*) FROM leads WHERE created_by = ?) as total_leads
     `, [userId]);
 
     if (statsResult.rows.length > 0) {
@@ -130,7 +130,7 @@ router.put('/', authenticateToken, async (req, res, next) => {
     // Verificar se email já está em uso (se fornecido)
     if (value.email) {
       const emailExists = await query(
-        'SELECT id FROM users WHERE email = $1 AND id != $2',
+        'SELECT id FROM users WHERE email = ? AND id != ?',
         [value.email, userId]
       );
       if (emailExists.rows.length > 0) {
@@ -245,7 +245,7 @@ router.put('/senha', authenticateToken, async (req, res, next) => {
 
     // Buscar senha atual
     const userResult = await query(
-      'SELECT password_hash FROM users WHERE id = $1',
+      'SELECT password_hash FROM users WHERE id = ?',
       [userId]
     );
 
@@ -266,14 +266,14 @@ router.put('/senha', authenticateToken, async (req, res, next) => {
 
     // Atualizar senha
     await query(
-      'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+      'UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?',
       [newPasswordHash, userId]
     );
 
     // Log da ação
     await query(
       `INSERT INTO audit_log (user_id, action, ip_address, user_agent) 
-       VALUES ($1, 'PASSWORD_CHANGE', $2, $3)`,
+       VALUES (?, 'PASSWORD_CHANGE', ?, ?)`,
       [userId, req.ip, req.get('User-Agent')]
     );
 
@@ -313,9 +313,9 @@ router.get('/atividades', authenticateToken, async (req, res, next) => {
         user_agent,
         created_at
       FROM audit_log
-      WHERE user_id = $1
+      WHERE user_id = ?
       ORDER BY created_at DESC
-      LIMIT $2
+      LIMIT ?
     `, [userId, limit]);
 
     const atividades = result.rows.map(row => ({
@@ -353,7 +353,7 @@ router.delete('/desativar', authenticateToken, async (req, res, next) => {
 
     // Verificar senha
     const userResult = await query(
-      'SELECT password_hash FROM users WHERE id = $1',
+      'SELECT password_hash FROM users WHERE id = ?',
       [userId]
     );
 
@@ -370,14 +370,14 @@ router.delete('/desativar', authenticateToken, async (req, res, next) => {
 
     // Desativar conta
     await query(
-      'UPDATE users SET active = false, updated_at = NOW() WHERE id = $1',
+      'UPDATE users SET active = false, updated_at = NOW() WHERE id = ?',
       [userId]
     );
 
     // Log da ação
     await query(
       `INSERT INTO audit_log (user_id, action, ip_address, user_agent, details) 
-       VALUES ($1, 'ACCOUNT_DEACTIVATED', $2, $3, $4)`,
+       VALUES (?, 'ACCOUNT_DEACTIVATED', ?, ?, ?)`,
       [userId, req.ip, req.get('User-Agent'), motivo || 'Sem motivo especificado']
     );
 

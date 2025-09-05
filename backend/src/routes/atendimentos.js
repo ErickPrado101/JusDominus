@@ -44,37 +44,32 @@ router.get('/', authenticateToken, async (req, res, next) => {
     `;
     
     const queryParams = [];
-    let paramCounter = 1;
 
     // Filtro por status
     if (status && status !== 'todos') {
       baseQuery += ` AND a.status = $${paramCounter}`;
       queryParams.push(status);
-      paramCounter++;
     }
 
     // Filtro por busca
     if (search) {
       baseQuery += ` AND (
-        c.name ILIKE $${paramCounter} 
-        OR a.tipo ILIKE $${paramCounter}
-        OR a.observacoes ILIKE $${paramCounter}
+        c.name LIKE $${paramCounter} 
+        OR a.tipo LIKE $${paramCounter}
+        OR a.observacoes LIKE $${paramCounter}
       )`;
       queryParams.push(`%${search}%`);
-      paramCounter++;
     }
 
     // Filtro por data
     if (data_inicio) {
       baseQuery += ` AND a.data_agendamento >= $${paramCounter}`;
       queryParams.push(data_inicio);
-      paramCounter++;
     }
 
     if (data_fim) {
       baseQuery += ` AND a.data_agendamento <= $${paramCounter}`;
       queryParams.push(data_fim);
-      paramCounter++;
     }
 
     // Ordenação e paginação
@@ -104,9 +99,9 @@ router.get('/', authenticateToken, async (req, res, next) => {
     }
     if (search) {
       countQuery += ` AND (
-        c.name ILIKE $${countParamCounter} 
-        OR a.tipo ILIKE $${countParamCounter}
-        OR a.observacoes ILIKE $${countParamCounter}
+        c.name LIKE $${countParamCounter} 
+        OR a.tipo LIKE $${countParamCounter}
+        OR a.observacoes LIKE $${countParamCounter}
       )`;
       countParamCounter++;
     }
@@ -176,7 +171,7 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
       FROM atendimentos a
       LEFT JOIN clientes c ON a.cliente_id = c.id
       LEFT JOIN users u ON a.advogado_id = u.id
-      WHERE a.id = $1
+      WHERE a.id = ?
     `, [id]);
 
     if (result.rows.length === 0) {
@@ -235,7 +230,7 @@ router.post('/', authenticateToken, async (req, res, next) => {
 
     // Verificar se cliente existe
     const clienteExists = await query(
-      'SELECT id FROM clientes WHERE id = $1',
+      'SELECT id FROM clientes WHERE id = ?',
       [cliente_id]
     );
 
@@ -246,7 +241,7 @@ router.post('/', authenticateToken, async (req, res, next) => {
     // Verificar se advogado existe (se fornecido)
     if (advogado_id) {
       const advogadoExists = await query(
-        'SELECT id FROM users WHERE id = $1 AND role IN (\'advogado\', \'admin\')',
+        'SELECT id FROM users WHERE id = ? AND role IN (\'advogado\', \'admin\')',
         [advogado_id]
       );
 
@@ -258,8 +253,8 @@ router.post('/', authenticateToken, async (req, res, next) => {
     const result = await query(`
       INSERT INTO atendimentos (
         tipo, status, data_agendamento, cliente_id, advogado_id, observacoes, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-      RETURNING *
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      
     `, [tipo, status, data_agendamento, cliente_id, advogado_id, observacoes, req.user.id]);
 
     const atendimento = result.rows[0];
@@ -289,7 +284,7 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
 
     // Verificar se atendimento existe
     const atendimentoExists = await query(
-      'SELECT id FROM atendimentos WHERE id = $1',
+      'SELECT id FROM atendimentos WHERE id = ?',
       [id]
     );
 
@@ -300,13 +295,11 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
     // Construir query de update dinamicamente
     const updates = [];
     const values = [];
-    let paramCounter = 1;
 
     Object.entries(value).forEach(([key, val]) => {
       if (val !== undefined) {
         updates.push(`${key} = $${paramCounter}`);
         values.push(val);
-        paramCounter++;
       }
     });
 
@@ -321,7 +314,7 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
       UPDATE atendimentos 
       SET ${updates.join(', ')}
       WHERE id = $${paramCounter}
-      RETURNING *
+      
     `;
 
     const result = await query(updateQuery, values);
@@ -343,7 +336,7 @@ router.delete('/:id', authenticateToken, async (req, res, next) => {
     const { id } = req.params;
 
     const result = await query(
-      'DELETE FROM atendimentos WHERE id = $1 RETURNING id',
+      'DELETE FROM atendimentos WHERE id = ? RETURNING id',
       [id]
     );
 

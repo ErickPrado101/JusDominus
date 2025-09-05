@@ -5,10 +5,8 @@ const NotFound = () => {
   const location = useLocation();
 
   useEffect(() => {
-    console.error(
-      "404 Error: User attempted to access non-existent route:",
-      location.pathname
-    );
+    // Track 404 errors for debugging (remove console.error)
+    // TODO: Implement proper error logging service
   }, [location.pathname]);
 
   return (
