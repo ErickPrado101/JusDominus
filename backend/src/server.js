@@ -18,11 +18,9 @@ const agendaRoutes = require('./routes/agenda');
 const crmRoutes = require('./routes/crm');
 const dashboardRoutes = require('./routes/dashboard');
 const configuracoesRoutes = require('./routes/configuracoes');
-const chatRoutes = require('./routes/chat');
+const billingRoutes = require('./routes/billing');
 const perfilRoutes = require('./routes/perfil');
 const advogadosRoutes = require('./routes/advogados');
-const whatsappRoutes = require('./routes/whatsapp');
-const billingRoutes = require('./routes/billing');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -42,14 +40,24 @@ app.use(limiter);
 app.use(compression());
 
 // CORS
+const allowedOrigins = [
+  process.env.FRONTEND_URL || 'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:8080',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:8080'
+];
+
 app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL || 'http://localhost:5173',
-    'http://localhost:3000'
-  ],
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true); // permitir ferramentas locais (ex: curl)
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(null, false);
+  },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204
 }));
 
 // Middlewares gerais
@@ -79,16 +87,11 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/configuracoes', configuracoesRoutes);
 app.use('/api/perfil', perfilRoutes);
 app.use('/api/advogados', advogadosRoutes);
-app.use('/api/chat', chatRoutes);
-app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/billing', billingRoutes);
 
-// Rota 404
-app.use('*', (req, res) => {
-  res.status(404).json({ 
-    error: 'Rota não encontrada',
-    path: req.originalUrl 
-  });
+// Rota 404 (após todas as rotas)
+app.use((req, res) => {
+  res.status(404).json({ error: 'Rota não encontrada', path: req.originalUrl });
 });
 
 // Middleware de tratamento de erros

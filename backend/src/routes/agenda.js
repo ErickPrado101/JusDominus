@@ -260,7 +260,7 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
 
     // Verificar se agendamento existe
     const agendamentoExists = await query(
-      'SELECT id FROM agenda WHERE id = $1',
+      'SELECT id FROM agenda WHERE id = ?',
       [id]
     );
 
@@ -296,18 +296,19 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
       }
     }
 
-    const result = await query(`
+    await query(`
       UPDATE agenda 
-      SET titulo = $1, descricao = $2, data_inicio = $3, data_fim = $4, 
-          tipo = $5, cliente_id = $6, advogado_id = $7, local = $8, 
-          observacoes = $9, status = $10, updated_at = NOW()
-      WHERE id = $11
-      RETURNING *
+      SET titulo = ?, descricao = ?, data_inicio = ?, data_fim = ?, 
+          tipo = ?, cliente_id = ?, advogado_id = ?, local = ?, 
+          observacoes = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
     `, [
       value.titulo, value.descricao, value.data_inicio, value.data_fim,
       value.tipo, value.cliente_id, value.advogado_id, value.local,
       value.observacoes, value.status, id
     ]);
+
+    const result = await query('SELECT * FROM agenda WHERE id = ?', [id]);
 
     const agendamento = result.rows[0];
 

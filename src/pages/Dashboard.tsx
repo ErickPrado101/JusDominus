@@ -1,10 +1,10 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import DashboardChart from "@/components/DashboardChart"
-import ReceivablesChart from "@/components/ReceivablesChart"
+import { dashboard as dashboardApi } from "@/lib/api"
 import { 
   Users, 
   Calendar, 
@@ -16,12 +16,27 @@ import {
   FileDown,
   Send
 } from "lucide-react"
-import { useSettings } from "@/contexts/SettingsContext"
 
 export default function Dashboard() {
   const [periodo, setPeriodo] = useState("semana")
   const [daysReceivables, setDaysReceivables] = useState<7 | 30>(7)
-  const { settings } = useSettings()
+  const [stats, setStats] = useState({
+    leads_iniciados: 0,
+    consultorias_agendadas: 0,
+    taxa_conversao: 0,
+    leads_anteriores: 0,
+    consultorias_anteriores: 0,
+  })
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const s = await dashboardApi.stats(periodo)
+        setStats(s as any)
+      } catch {}
+    }
+    load()
+  }, [periodo])
 
   const exportarPDF = () => {
     const url = `/api/dashboard/relatorio.pdf?periodo=${periodo}`
@@ -37,25 +52,6 @@ export default function Dashboard() {
     })
   }
 
-  const statsData = {
-    semana: {
-      leadsIniciados: 24,
-      consultoriasAgendadas: 8,
-      taxaConversao: 33.3,
-      leadsAnterior: 18,
-      consultoriasAnterior: 6
-    },
-    mes: {
-      leadsIniciados: 156,
-      consultoriasAgendadas: 42,
-      taxaConversao: 26.9,
-      leadsAnterior: 134,
-      consultoriasAnterior: 38
-    }
-  }
-
-  const currentStats = statsData[periodo as keyof typeof statsData]
-  
   const calcularVariacao = (atual: number, anterior: number) => {
     const variacao = ((atual - anterior) / anterior) * 100
     return {
@@ -64,8 +60,8 @@ export default function Dashboard() {
     }
   }
 
-  const variacaoLeads = calcularVariacao(currentStats.leadsIniciados, currentStats.leadsAnterior)
-  const variacaoConsultorias = calcularVariacao(currentStats.consultoriasAgendadas, currentStats.consultoriasAnterior)
+  const variacaoLeads = calcularVariacao(stats.leads_iniciados, stats.leads_anteriores || 1)
+  const variacaoConsultorias = calcularVariacao(stats.consultorias_agendadas, stats.consultorias_anteriores || 1)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -93,12 +89,10 @@ export default function Dashboard() {
             <FileDown className="h-4 w-4 mr-2" />
             Exportar PDF
           </Button>
-          {settings.integracaoWhatsApp && (
           <Button variant="default" onClick={enviarMensagemWhatsApp}>
             <Send className="h-4 w-4 mr-2" />
             WhatsApp (Simular)
           </Button>
-          )}
         </div>
       </div>
 
@@ -114,7 +108,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">
-              {currentStats.leadsIniciados}
+              {stats.leads_iniciados}
             </div>
             <div className="flex items-center space-x-2 mt-1">
               <Badge 
@@ -122,7 +116,7 @@ export default function Dashboard() {
                 className="text-xs"
               >
                 <TrendingUp className="h-3 w-3 mr-1" />
-                {variacaoLeads.positiva ? "+" : ""}{variacaoLeads.valor.toFixed(1)}%
+                {variacaoLeads.positiva ? "+" : ""}{isFinite(variacaoLeads.valor) ? variacaoLeads.valor.toFixed(1) : "0.0"}%
               </Badge>
               <p className="text-xs text-muted-foreground">
                 vs. {periodo === "semana" ? "semana anterior" : "mês anterior"}
@@ -141,7 +135,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">
-              {currentStats.consultoriasAgendadas}
+              {stats.consultorias_agendadas}
             </div>
             <div className="flex items-center space-x-2 mt-1">
               <Badge 
@@ -149,7 +143,7 @@ export default function Dashboard() {
                 className="text-xs"
               >
                 <TrendingUp className="h-3 w-3 mr-1" />
-                {variacaoConsultorias.positiva ? "+" : ""}{variacaoConsultorias.valor.toFixed(1)}%
+                {variacaoConsultorias.positiva ? "+" : ""}{isFinite(variacaoConsultorias.valor) ? variacaoConsultorias.valor.toFixed(1) : "0.0"}%
               </Badge>
               <p className="text-xs text-muted-foreground">
                 vs. {periodo === "semana" ? "semana anterior" : "mês anterior"}
@@ -168,7 +162,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">
-              {currentStats.taxaConversao}%
+              {stats.taxa_conversao}%
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               De leads para consultorias
@@ -215,7 +209,7 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <BarChart3 className="h-5 w-5 text-primary" />
-              <span>Recebíveis (Últimos 7 dias)</span>
+              <span>Recebíveis (Últimos {daysReceivables} dias)</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -225,7 +219,9 @@ export default function Dashboard() {
                 <Button variant={daysReceivables === 30 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(30)}>30d</Button>
               </div>
             </div>
-            <ReceivablesChart days={daysReceivables} />
+            <div className="h-64 flex items-center justify-center text-muted-foreground">
+              <p>Gráfico de recebíveis em desenvolvimento</p>
+            </div>
           </CardContent>
         </Card>
 

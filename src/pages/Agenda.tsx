@@ -70,17 +70,20 @@ export default function Agenda() {
         setLoading(true)
         const res = await agendaApi.list() as any
         const data = (res?.agendamentos || res) as any[]
-        const mapped: Agendamento[] = data.map((a: any) => ({
-          id: String(a.id),
-          cliente: a.cliente?.nome || 'Cliente',
-          telefone: a.cliente?.telefone || '',
-          assunto: a.titulo || a.assunto || 'Assunto',
-          data: (a.data_inicio || '').slice(0,10),
-          horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
-          plataforma: 'presencial',
-          status: 'pendente',
-          observacoes: a.observacoes || ''
-        }))
+        const mapped: Agendamento[] = data.map((a: any) => {
+          const start = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+          return {
+            id: String(a.id),
+            cliente: a.cliente?.nome || 'Cliente',
+            telefone: a.cliente?.telefone || '',
+            assunto: a.titulo || a.assunto || 'Assunto',
+            data: start.toISOString().slice(0,10),
+            horario: start.toISOString().slice(11,16),
+            plataforma: 'presencial',
+            status: a.status || 'pendente',
+            observacoes: a.observacoes || ''
+          }
+        })
         setItems(mapped)
       } catch {
         setItems([])
@@ -229,17 +232,20 @@ export default function Agenda() {
                         // reload
                         const res = await agendaApi.list() as any
                         const data = (res?.agendamentos || res) as any[]
-                        const mapped: Agendamento[] = data.map((a: any) => ({
-                          id: String(a.id),
-                          cliente: a.cliente?.nome || 'Cliente',
-                          telefone: a.cliente?.telefone || '',
-                          assunto: a.titulo || a.assunto || 'Assunto',
-                          data: (a.data_inicio || '').slice(0,10),
-                          horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
-                          plataforma: 'presencial',
-                          status: 'pendente',
-                          observacoes: a.observacoes || ''
-                        }))
+                        const mapped: Agendamento[] = data.map((a: any) => {
+                          const start2 = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+                          return {
+                            id: String(a.id),
+                            cliente: a.cliente?.nome || 'Cliente',
+                            telefone: a.cliente?.telefone || '',
+                            assunto: a.titulo || a.assunto || 'Assunto',
+                            data: start2.toISOString().slice(0,10),
+                            horario: start2.toISOString().slice(11,16),
+                            plataforma: 'presencial',
+                            status: a.status || 'pendente',
+                            observacoes: a.observacoes || ''
+                          }
+                        })
                         setItems(mapped)
                       } catch {
                         toast.error('Falha ao criar agendamento')
@@ -283,17 +289,20 @@ export default function Agenda() {
                                 // reload
                                 const res = await agendaApi.list() as any
                                 const data = (res?.agendamentos || res) as any[]
-                                const mapped: Agendamento[] = data.map((a: any) => ({
-                                  id: String(a.id),
-                                  cliente: a.cliente?.nome || 'Cliente',
-                                  telefone: a.cliente?.telefone || '',
-                                  assunto: a.titulo || a.assunto || 'Assunto',
-                                  data: (a.data_inicio || '').slice(0,10),
-                                  horario: a.data_inicio ? new Date(a.data_inicio).toISOString().slice(11,16) : '09:00',
-                                  plataforma: 'presencial',
-                                  status: 'pendente',
-                                  observacoes: a.observacoes || ''
-                                }))
+                                const mapped: Agendamento[] = data.map((a: any) => {
+                                  const start2 = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+                                  return {
+                                    id: String(a.id),
+                                    cliente: a.cliente?.nome || 'Cliente',
+                                    telefone: a.cliente?.telefone || '',
+                                    assunto: a.titulo || a.assunto || 'Assunto',
+                                    data: start2.toISOString().slice(0,10),
+                                    horario: start2.toISOString().slice(11,16),
+                                    plataforma: 'presencial',
+                                    status: a.status || 'pendente',
+                                    observacoes: a.observacoes || ''
+                                  }
+                                })
                                 setItems(mapped)
                               } catch {
                                 toast.error('Falha ao atualizar agendamento')

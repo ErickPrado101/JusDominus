@@ -1,61 +1,179 @@
-/* Seed de usuário demo: dominus@gmail.com / Dominus123 */
-const { query, dbType } = require('../config/database-adapter');
-const { hashPassword } = require('../middleware/auth');
+const { query } = require('../config/database-adapter');
+const bcrypt = require('bcryptjs');
 
-function p(n) {
-  return dbType === 'sqlite' ? '?' : `$${n}`;
-}
-
-async function ensureDemoUser() {
-  const email = 'dominus@gmail.com';
-  const name = 'Dominus';
-  const role = 'admin';
-  const passwordPlain = 'Dominus123';
-
-  console.log('🔎 Verificando usuário de demonstração...');
-  const sel = await query(`SELECT id FROM users WHERE email = ${p(1)}`, [email]);
-  if (sel.rows && sel.rows.length > 0) {
-    console.log('✅ Usuário de demonstração já existe.');
-    return;
-  }
-
-  const passwordHash = await hashPassword(passwordPlain);
-
-  // Tenta inserir com colunas completas (active/email_verified). Se falhar, faz fallback com colunas mínimas
-  const fullSql = dbType === 'sqlite'
-    ? 'INSERT INTO users (name, email, password_hash, role, active, email_verified) VALUES (?, ?, ?, ?, ?, ?)' 
-    : 'INSERT INTO users (name, email, password_hash, role, active, email_verified) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id';
-
+async function createSeedData() {
   try {
-    const res = await query(fullSql, [name, email, passwordHash, role, 1, 1]);
-    const newId = res.rows?.[0]?.id || res.lastID;
-    console.log(`✅ Usuário de demonstração criado (id=${newId}).`);
-    return;
-  } catch (e) {
-    console.warn('⚠️  Falha ao inserir com colunas completas, tentando colunas mínimas...', e && e.message);
-  }
+    console.log('🌱 Iniciando seed do banco de dados...');
 
-  const minSql = dbType === 'sqlite'
-    ? 'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)' 
-    : 'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id';
-  const res2 = await query(minSql, [name, email, passwordHash, role]);
-  const newId2 = res2.rows?.[0]?.id || res2.lastID;
-  console.log(`✅ Usuário de demonstração criado (id=${newId2}).`);
+    // Verificar se já existe usuário admin
+    const existingAdmin = await query('SELECT id FROM users WHERE email = ?', ['dominus@gmail.com']);
+    
+    if (existingAdmin.rows.length > 0) {
+      console.log('✅ Usuário admin já existe, pulando criação...');
+      return;
+    }
+
+    // Hash da senha
+    const passwordHash = await bcrypt.hash('Dominus123', 10);
+
+    // Criar usuário admin
+    const adminResult = await query(`
+      INSERT INTO users (name, email, password_hash, role, created_at, updated_at)
+      VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+    `, ['Admin Dominus', 'dominus@gmail.com', passwordHash, 'admin']);
+
+    const adminId = adminResult.lastID;
+    console.log('✅ Usuário admin criado com ID:', adminId);
+
+    // Criar alguns clientes de exemplo
+    const clientes = [
+      {
+        name: 'João Silva',
+        email: 'joao@exemplo.com',
+        telefone: '(11) 99999-1111',
+        endereco: 'Rua das Flores, 123 - Centro, São Paulo - SP',
+        observacoes: 'Cliente VIP - sempre pontual',
+        created_by: adminId
+      },
+      {
+        name: 'Maria Santos',
+        email: 'maria@exemplo.com',
+        telefone: '(11) 99999-2222',
+        endereco: 'Av. Paulista, 456 - Bela Vista, São Paulo - SP',
+        observacoes: 'Prefere atendimento pela manhã',
+        created_by: adminId
+      },
+      {
+        name: 'Empresa ABC Ltda',
+        email: 'contato@empresaabc.com',
+        telefone: '(11) 3333-4444',
+        endereco: 'Rua Comercial, 789 - Vila Olímpia, São Paulo - SP',
+        observacoes: 'Empresa com múltiplos processos',
+        created_by: adminId
+      }
+    ];
+
+    for (const cliente of clientes) {
+      await query(`
+        INSERT INTO clientes (name, email, telefone, endereco, observacoes, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      `, [cliente.name, cliente.email, cliente.telefone, cliente.endereco, cliente.observacoes, cliente.created_by]);
+    }
+
+    console.log('✅ Clientes de exemplo criados');
+
+    // Criar alguns leads de exemplo
+    const leads = [
+      {
+        id: 'lead-001',
+        nome: 'Carlos Oliveira',
+        telefone: '(11) 99999-3333',
+        email: 'carlos@exemplo.com',
+        assunto: 'Divórcio consensual',
+        plataforma: 'whatsapp',
+        status: 'novo',
+        observacoes: 'Cliente interessado em divórcio rápido',
+        descricao: 'Quer se divorciar de forma consensual, tem filhos menores, precisa de orientação sobre partilha de bens',
+        origem: 'WhatsApp',
+        created_by: adminId
+      },
+      {
+        id: 'lead-002',
+        nome: 'Ana Costa',
+        telefone: '(11) 99999-4444',
+        email: 'ana@exemplo.com',
+        assunto: 'Processo trabalhista',
+        plataforma: 'instagram',
+        status: 'em_contato',
+        observacoes: 'Funcionária demitida sem justa causa',
+        descricao: 'Foi demitida após 5 anos de trabalho, quer saber sobre direitos trabalhistas e possibilidade de ação',
+        origem: 'Instagram',
+        created_by: adminId
+      },
+      {
+        id: 'lead-003',
+        nome: 'Roberto Lima',
+        telefone: '(11) 99999-5555',
+        email: 'roberto@exemplo.com',
+        assunto: 'Contrato de locação',
+        plataforma: 'site',
+        status: 'consultoria_marcada',
+        observacoes: 'Problemas com locador',
+        descricao: 'Locador não está cumprindo obrigações de manutenção, quer saber sobre direitos do locatário',
+        origem: 'Site',
+        created_by: adminId
+      }
+    ];
+
+    for (const lead of leads) {
+      await query(`
+        INSERT INTO leads (id, nome, telefone, email, assunto, plataforma, status, observacoes, descricao, origem, data_entrada, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, datetime('now'), datetime('now'))
+      `, [lead.id, lead.nome, lead.telefone, lead.email, lead.assunto, lead.plataforma, lead.status, lead.observacoes, lead.descricao, lead.origem, lead.created_by]);
+    }
+
+    console.log('✅ Leads de exemplo criados');
+
+    // Criar alguns agendamentos de exemplo
+    const agendamentos = [
+      {
+        titulo: 'Consultoria - Divórcio',
+        descricao: 'Primeira consultoria sobre divórcio consensual',
+        data_inicio: '2024-01-15 09:00:00',
+        data_fim: '2024-01-15 10:00:00',
+        tipo: 'consultoria',
+        cliente_id: 1,
+        advogado_id: adminId,
+        local: 'Escritório',
+        observacoes: 'Cliente já tem documentação organizada',
+        status: 'agendado',
+        created_by: adminId
+      },
+      {
+        titulo: 'Reunião - Processo Trabalhista',
+        descricao: 'Discussão sobre ação trabalhista',
+        data_inicio: '2024-01-16 14:00:00',
+        data_fim: '2024-01-16 15:30:00',
+        tipo: 'reuniao',
+        cliente_id: 2,
+        advogado_id: adminId,
+        local: 'Escritório',
+        observacoes: 'Trazer documentos de trabalho',
+        status: 'confirmado',
+        created_by: adminId
+      }
+    ];
+
+    for (const agendamento of agendamentos) {
+      await query(`
+        INSERT INTO agenda (titulo, descricao, data_inicio, data_fim, tipo, cliente_id, advogado_id, local, observacoes, status, created_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+      `, [agendamento.titulo, agendamento.descricao, agendamento.data_inicio, agendamento.data_fim, agendamento.tipo, agendamento.cliente_id, agendamento.advogado_id, agendamento.local, agendamento.observacoes, agendamento.status, agendamento.created_by]);
+    }
+
+    console.log('✅ Agendamentos de exemplo criados');
+
+    console.log('🎉 Seed concluído com sucesso!');
+    console.log('📧 Email: dominus@gmail.com');
+    console.log('🔑 Senha: Dominus123');
+
+  } catch (error) {
+    console.error('❌ Erro durante o seed:', error);
+    throw error;
+  }
 }
 
-async function run() {
-  try {
-    await ensureDemoUser();
-    console.log('🎉 Seed concluído.');
-    process.exit(0);
-  } catch (err) {
-    console.error('❌ Erro ao executar seed:', err);
-    process.exit(1);
-  }
+// Executar seed se chamado diretamente
+if (require.main === module) {
+  createSeedData()
+    .then(() => {
+      console.log('✅ Seed executado com sucesso!');
+      process.exit(0);
+    })
+    .catch((error) => {
+      console.error('❌ Erro no seed:', error);
+      process.exit(1);
+    });
 }
 
-if (require.main === module) run();
-
-module.exports = { ensureDemoUser };
-
-
+module.exports = { createSeedData };

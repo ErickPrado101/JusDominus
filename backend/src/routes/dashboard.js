@@ -2,12 +2,11 @@ const express = require('express');
 const { query } = require('../config/database-adapter');
 const { authenticateToken } = require('../middleware/auth');
 const PDFDocument = require('pdfkit');
-const { cacheMiddleware } = require('../middleware/cache');
 
 const router = express.Router();
 
 // Dashboard - Estatísticas gerais
-router.get('/stats', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
+router.get('/stats', authenticateToken, async (req, res, next) => {
   try {
     const { periodo = 'mes' } = req.query;
     
@@ -15,11 +14,11 @@ router.get('/stats', authenticateToken, cacheMiddleware(30_000), async (req, res
     let previousDateFilter = '';
     
     if (periodo === 'semana') {
-      dateFilter = "AND created_at >= NOW() - INTERVAL '7 days'";
-      previousDateFilter = "AND created_at >= NOW() - INTERVAL '14 days' AND created_at < NOW() - INTERVAL '7 days'";
+      dateFilter = "AND created_at >= datetime('now','-7 days')";
+      previousDateFilter = "AND created_at >= datetime('now','-14 days') AND created_at < datetime('now','-7 days')";
     } else if (periodo === 'mes') {
-      dateFilter = "AND created_at >= NOW() - INTERVAL '30 days'";
-      previousDateFilter = "AND created_at >= NOW() - INTERVAL '60 days' AND created_at < NOW() - INTERVAL '30 days'";
+      dateFilter = "AND created_at >= datetime('now','-30 days')";
+      previousDateFilter = "AND created_at >= datetime('now','-60 days') AND created_at < datetime('now','-30 days')";
     }
 
     // Estatísticas atuais
@@ -105,7 +104,7 @@ router.get('/relatorio.pdf', authenticateToken, async (req, res, next) => {
 });
 
 // Dashboard - Gráfico de performance
-router.get('/chart-data', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
+router.get('/chart-data', authenticateToken, async (req, res, next) => {
   try {
     const { periodo = 'semana' } = req.query;
     
@@ -123,10 +122,10 @@ router.get('/chart-data', authenticateToken, cacheMiddleware(30_000), async (req
         COUNT(*) as leads,
         COUNT(CASE WHEN status = 'concluido' THEN 1 END) as convertidos
       FROM leads
-      WHERE created_at >= NOW() - INTERVAL '${intervalDays} days'
+      WHERE created_at >= datetime('now', '-' || ? || ' days')
       GROUP BY ${groupBy}
       ORDER BY data ASC
-    `);
+    `, [intervalDays]);
 
     // Formatar dados para o frontend
     const formattedData = chartData.rows.map(row => ({
@@ -144,7 +143,7 @@ router.get('/chart-data', authenticateToken, cacheMiddleware(30_000), async (req
 });
 
 // Dashboard - Próximos agendamentos
-router.get('/proximos-agendamentos', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
+router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) => {
   try {
     const { limit = 5 } = req.query;
 
@@ -182,7 +181,7 @@ router.get('/proximos-agendamentos', authenticateToken, cacheMiddleware(30_000),
 });
 
 // Dashboard - Distribuição de leads por origem
-router.get('/leads-por-origem', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
+router.get('/leads-por-origem', authenticateToken, async (req, res, next) => {
   try {
     const { periodo = 'mes' } = req.query;
     
@@ -215,7 +214,7 @@ router.get('/leads-por-origem', authenticateToken, cacheMiddleware(30_000), asyn
 });
 
 // Dashboard - Resumo de atividades recentes
-router.get('/atividades-recentes', authenticateToken, cacheMiddleware(30_000), async (req, res, next) => {
+router.get('/atividades-recentes', authenticateToken, async (req, res, next) => {
   try {
     const { limit = 10 } = req.query;
 

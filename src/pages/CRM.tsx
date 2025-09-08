@@ -135,8 +135,36 @@ export default function CRM() {
     }, {} as Record<string, Lead[]>)
   ), [leads])
 
-  const addLead = (novoLead: Lead) => {
-    setLeads([...leads, novoLead])
+  const addLead = async (novoLead: Lead) => {
+    try {
+      // Persistir no backend
+      await crm.leads.create({
+        nome: novoLead.nome,
+        telefone: novoLead.telefone,
+        assunto: novoLead.assunto,
+        plataforma: novoLead.plataforma,
+        descricao: novoLead.descricao || "",
+        observacoes: novoLead.observacoes || "",
+      } as any)
+      // Recarregar da API para garantir IDs reais
+      const res = await crm.leads.list({ limit: 100 }) as any
+      const rows = (res?.leads || []) as any[]
+      const mapped: Lead[] = rows.map((r: any) => ({
+        id: String(r.id),
+        nome: r.nome,
+        telefone: r.telefone,
+        assunto: r.assunto,
+        plataforma: r.plataforma,
+        dataEntrada: r.data_entrada ? new Date(r.data_entrada).toISOString() : new Date().toISOString(),
+        status: r.status,
+        observacoes: r.observacoes,
+        descricao: r.descricao,
+      }))
+      setLeads(mapped)
+      toast.success('Lead adicionado com sucesso!')
+    } catch (error) {
+      toast.error('Erro ao criar lead')
+    }
   }
 
   const deleteLead = async (leadId: string) => {
@@ -176,23 +204,22 @@ export default function CRM() {
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await crm.leads.list({ limit: 100 })
-        const data = (res?.data || []) as Lead[]
-        // normalizar chaves
-        const mapped: Lead[] = data.map((r: Lead) => ({
+        const res = await crm.leads.list({ limit: 100 }) as any
+        const rows = (res?.leads || []) as any[]
+        const mapped: Lead[] = rows.map((r: any) => ({
           id: String(r.id),
           nome: r.nome,
           telefone: r.telefone,
           assunto: r.assunto,
           plataforma: r.plataforma,
-          dataEntrada: r.dataEntrada,
+          dataEntrada: r.data_entrada ? new Date(r.data_entrada).toISOString() : new Date().toISOString(),
           status: r.status,
           observacoes: r.observacoes,
           descricao: r.descricao,
         }))
         setLeads(mapped)
       } catch {
-        setLeads(mockLeads)
+        setLeads([])
       }
     }
     load()

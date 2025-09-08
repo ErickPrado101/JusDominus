@@ -1,6 +1,6 @@
-# 🎯 Guia de Funcionamento - JuriPlus
+# 🎯 Guia Completo - Como Rodar o JuriPlus do Zero
 
-## 🚀 Como Rodar Localmente - Guia Completo
+## 🚀 Instalação e Execução Passo a Passo
 
 ### ⚡ Resumo Rápido (Para quem tem pressa)
 
@@ -23,37 +23,39 @@ cd backend && node src/setup/setup-database.js && node src/setup/seed.js && cd .
 
 **Se der erro de porta, use**: `PORT=3008 npm start` no backend
 
-### 📋 Pré-requisitos Obrigatórios
+---
 
-Antes de começar, certifique-se de ter instalado:
+## 📋 Pré-requisitos Obrigatórios
 
-1. **Node.js** (versão 16 ou superior)
-   - [Download oficial](https://nodejs.org/)
-   - Verificar instalação: `node --version`
+### 1. **Node.js** (versão 16 ou superior)
+- [Download oficial](https://nodejs.org/)
+- Verificar instalação: `node --version`
 
-2. **npm** (vem automaticamente com Node.js)
-   - Verificar instalação: `npm --version`
+### 2. **npm** (vem automaticamente com Node.js)
+- Verificar instalação: `npm --version`
 
-3. **Git** (para clonar o repositório)
-   - [Download oficial](https://git-scm.com/)
-   - Verificar instalação: `git --version`
+### 3. **Git** (para clonar o repositório)
+- [Download oficial](https://git-scm.com/)
+- Verificar instalação: `git --version`
 
-### 📥 Instalação Passo a Passo
+---
 
-#### **Passo 1: Clonar o Repositório**
+## 📥 Instalação Passo a Passo
+
+### **Passo 1: Clonar o Repositório**
 ```bash
 # Clone o repositório
 git clone <url-do-repositorio>
 cd JuriPlus
 ```
 
-#### **Passo 2: Instalar Dependências do Frontend**
+### **Passo 2: Instalar Dependências do Frontend**
 ```bash
 # Na pasta raiz do projeto (JuriPlus/)
 npm install
 ```
 
-#### **Passo 3: Instalar Dependências do Backend**
+### **Passo 3: Instalar Dependências do Backend**
 ```bash
 # Entrar na pasta backend
 cd backend
@@ -62,7 +64,7 @@ npm install
 cd ..
 ```
 
-#### **Passo 4: Configurar Banco de Dados**
+### **Passo 4: Configurar Banco de Dados**
 ```bash
 # Entrar na pasta backend
 cd backend
@@ -70,16 +72,18 @@ cd backend
 # Criar banco de dados
 node src/setup/setup-database.js
 
-# Criar usuário de demonstração
+# Criar usuário de demonstração e dados de exemplo
 node src/setup/seed.js
 
 # Voltar para a pasta raiz
 cd ..
 ```
 
-### 🚀 Executando o Projeto
+---
 
-#### **Método Recomendado: Dois Terminais**
+## 🚀 Executando o Projeto
+
+### **Método Recomendado: Dois Terminais**
 
 **🔧 Terminal 1 - Backend (API):**
 ```bash
@@ -104,7 +108,7 @@ PORT=3009 node src/server.js
 npm run dev
 ```
 
-#### **✅ Verificar se Está Funcionando**
+### **✅ Verificar se Está Funcionando**
 
 1. **Backend**: Deve aparecer mensagem como:
    ```
@@ -118,15 +122,290 @@ npm run dev
    Network: http://192.168.x.x:8080/
    ```
 
-#### **🌐 URLs de Acesso**
+### **🌐 URLs de Acesso**
 - **Frontend**: `http://localhost:8080`
 - **Backend API**: `http://localhost:3001/api`
 - **Health Check**: `http://localhost:3001/health`
 
-### 🔐 Credenciais de Teste
+### **🔐 Credenciais de Teste**
 - **Email**: `dominus@gmail.com`
 - **Senha**: `Dominus123`
 - **Role**: Admin
+
+---
+
+## ✅ Teste Passo a Passo
+
+### **1. Testar Backend (API)**
+```bash
+# Abrir um novo terminal e testar:
+curl http://localhost:3001/health
+# Deve retornar: {"status": "OK", "message": "Servidor funcionando"}
+
+# Testar login
+curl -X POST http://localhost:3001/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "dominus@gmail.com", "password": "Dominus123"}'
+# Deve retornar um token JWT
+```
+
+### **2. Testar Frontend (Interface)**
+1. **Acesse**: `http://localhost:8080`
+2. **Faça login** com:
+   - Email: `dominus@gmail.com`
+   - Senha: `Dominus123`
+3. **Navegue pelas páginas**:
+   - ✅ Dashboard (métricas e gráficos)
+   - ✅ CRM (kanban com leads)
+   - ✅ Clientes (lista e formulários)
+   - ✅ Agenda (calendário e agendamentos)
+
+### **3. Testar Funcionalidades Principais**
+
+**🎯 CRM (Drag & Drop):**
+1. Vá para a página CRM
+2. Clique em "Novo Lead"
+3. Preencha o formulário
+4. Arraste o lead entre as colunas
+5. ✅ Lead deve mover e status deve atualizar
+
+**👥 Clientes (CRUD):**
+1. Vá para a página Clientes
+2. Clique em "Novo Cliente"
+3. Preencha os campos obrigatórios
+4. Clique em "Cadastrar Cliente"
+5. ✅ Cliente deve aparecer na lista
+6. Teste "Editar" e "Excluir"
+
+**📅 Agenda:**
+1. Vá para a página Agenda
+2. Clique em "Novo Agendamento"
+3. Preencha os campos
+4. Clique em "Criar Agendamento"
+5. ✅ Agendamento deve aparecer na agenda
+
+---
+
+## 🛠️ Solução de Problemas Comuns
+
+### **❌ Problema: Backend não inicia (EADDRINUSE)**
+
+**Sintoma**: Erro "address already in use :::3001"
+
+**Solução 1 - Usar porta alternativa:**
+```bash
+cd backend
+PORT=3008 npm start
+# ou
+PORT=3009 node src/server.js
+```
+
+**Solução 2 - Liberar a porta:**
+```bash
+# Verificar qual processo está usando a porta
+netstat -an | grep :3001
+# ou
+lsof -i :3001
+
+# Matar o processo (substitua PID pelo número do processo)
+kill -9 PID_DO_PROCESSO
+```
+
+### **❌ Problema: Erro de CORS**
+
+**Sintoma**: "Access to fetch at 'http://localhost:3001' has been blocked by CORS policy"
+
+**Soluções:**
+1. **Verificar se o frontend está na porta 8080**
+2. **Limpar cache do navegador**: Ctrl+F5 ou Cmd+Shift+R
+3. **Verificar configuração CORS** no arquivo `backend/src/server.js`
+
+### **❌ Problema: Banco de dados não conecta**
+
+**Sintoma**: Erro "SQLite database not found" ou "database is locked"
+
+**Solução:**
+```bash
+cd backend
+# Fazer backup do banco atual
+cp data/juriplus.db data/juriplus.db.backup
+
+# Recriar banco
+rm data/juriplus.db
+node src/setup/setup-database.js
+node src/setup/seed.js
+```
+
+### **❌ Problema: Usuário não consegue fazer login**
+
+**Sintoma**: "Credenciais inválidas" mesmo com email/senha corretos
+
+**Solução:**
+```bash
+cd backend
+# Recriar usuário de demonstração
+node src/setup/seed.js
+```
+
+### **❌ Problema: Dependências não instalam**
+
+**Sintoma**: Erro "npm ERR!" ou "Cannot find module"
+
+**Solução:**
+```bash
+# Limpar cache e reinstalar
+npm cache clean --force
+rm -rf node_modules package-lock.json
+npm install
+```
+
+### **❌ Problema: Frontend não carrega**
+
+**Sintoma**: Página em branco ou erro 404
+
+**Soluções:**
+1. **Verificar se o frontend está rodando**: `npm run dev`
+2. **Verificar se está na porta 8080**: `http://localhost:8080`
+3. **Verificar console do navegador** para erros JavaScript
+4. **Reinstalar dependências**:
+   ```bash
+   rm -rf node_modules package-lock.json
+   npm install
+   ```
+
+---
+
+## 🔧 Configurações Avançadas
+
+### **Variáveis de Ambiente**
+```bash
+# backend/.env
+NODE_ENV=development
+PORT=3001
+FRONTEND_URL=http://localhost:8080
+JWT_SECRET=sua_chave_secreta_super_segura_aqui_123456
+JWT_EXPIRE=7d
+```
+
+### **Portas Alternativas**
+Se a porta 3001 estiver ocupada, use:
+- **3002**: `PORT=3002 npm start`
+- **3008**: `PORT=3008 npm start`
+- **3009**: `PORT=3009 npm start`
+
+---
+
+## 📋 Checklist Final - Verificar se Está Funcionando
+
+**✅ Backend:**
+- [ ] Terminal mostra "Servidor rodando na porta 3001"
+- [ ] `curl http://localhost:3001/health` retorna OK
+- [ ] Login via API retorna token JWT
+
+**✅ Frontend:**
+- [ ] Terminal mostra "Local: http://localhost:8080"
+- [ ] Página carrega sem erros
+- [ ] Login funciona com dominus@gmail.com / Dominus123
+
+**✅ Funcionalidades:**
+- [ ] Dashboard mostra métricas
+- [ ] CRM permite criar e mover leads
+- [ ] Clientes permite criar/editar/excluir
+- [ ] Agenda permite criar agendamentos
+
+**🎉 Se todos os itens estão marcados, o sistema está funcionando perfeitamente!**
+
+---
+
+## 📁 Estrutura do Projeto
+
+```
+JuriPlus/
+├── src/                    # Frontend (React + TypeScript)
+│   ├── components/        # Componentes React reutilizáveis
+│   ├── pages/             # Páginas da aplicação
+│   │   ├── Dashboard.tsx  # Página principal com métricas
+│   │   ├── CRM.tsx        # Gestão de leads (Kanban)
+│   │   ├── Clientes.tsx   # Gestão de clientes
+│   │   └── Agenda.tsx     # Calendário e agendamentos
+│   ├── contexts/          # Contextos (Auth, Settings)
+│   ├── lib/               # Utilitários e API client
+│   └── types/             # Definições TypeScript
+├── backend/               # Backend (Node.js + Express)
+│   ├── src/               # Código fonte do backend
+│   │   ├── routes/        # Rotas da API
+│   │   │   ├── auth.js    # Autenticação
+│   │   │   ├── crm.js     # Gestão de leads
+│   │   │   ├── clientes.js # Gestão de clientes
+│   │   │   └── agenda.js  # Agendamentos
+│   │   ├── middleware/    # Middlewares (auth, CORS)
+│   │   ├── config/        # Configurações (banco)
+│   │   └── setup/         # Scripts de configuração
+│   ├── data/              # Banco SQLite
+│   └── .env               # Variáveis de ambiente
+└── package.json           # Dependências do frontend
+```
+
+---
+
+## 🎯 Comandos Úteis para Desenvolvimento
+
+```bash
+# Verificar versões
+node --version
+npm --version
+
+# Ver processos rodando na porta
+lsof -i :3001
+# ou
+netstat -tulpn | grep :3001
+
+# Matar processo específico
+kill -9 PID_DO_PROCESSO
+
+# Backup do banco
+cp backend/data/juriplus.db backend/data/juriplus.db.backup
+
+# Limpar cache do npm
+npm cache clean --force
+
+# Reinstalar dependências
+rm -rf node_modules package-lock.json
+npm install
+```
+
+---
+
+## 🎉 Resumo Final
+
+### ✅ O que foi corrigido e está funcionando:
+
+1. **🔧 Backend**: Todas as rotas corrigidas para SQLite
+2. **🎨 Frontend**: Sem erros de linting ou TypeScript
+3. **👥 Clientes**: CRUD completo (criar, editar, excluir)
+4. **🎯 CRM**: Drag & drop entre colunas funcionando
+5. **📅 Agenda**: Criação e edição de agendamentos
+6. **🔐 Autenticação**: Login e sessão funcionando
+7. **📱 Responsividade**: Mobile e desktop otimizados
+
+### 🚀 Para rodar o projeto:
+
+1. **Instalar dependências**: `npm install` e `cd backend && npm install`
+2. **Configurar banco**: `cd backend && node src/setup/setup-database.js && node src/setup/seed.js`
+3. **Executar**: Dois terminais (backend: `npm start`, frontend: `npm run dev`)
+4. **Acessar**: `http://localhost:8080` com `dominus@gmail.com` / `Dominus123`
+
+### 🛠️ Se der problema:
+
+- **Porta ocupada**: Use `PORT=3008 npm start`
+- **Banco corrompido**: Recrie com os scripts de setup
+- **Dependências**: Limpe cache e reinstale
+
+**🎯 Sistema 100% funcional e pronto para uso!**
+
+---
+
+*Guia atualizado em 2024 - Todas as funcionalidades principais estão operacionais*
 
 ### ✅ Teste Passo a Passo
 

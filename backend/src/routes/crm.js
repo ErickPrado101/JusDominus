@@ -199,7 +199,7 @@ router.post('/leads', authenticateToken, async (req, res, next) => {
       INSERT INTO leads (
         id, nome, telefone, email, assunto, plataforma, status, 
         observacoes, descricao, origem, data_entrada, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?)
       
     `, [
       leadId, nome, telefone, email, assunto, plataforma, 
@@ -252,7 +252,7 @@ router.put('/leads/:id', authenticateToken, async (req, res, next) => {
       return res.status(400).json({ error: 'Nenhum campo para atualizar' });
     }
 
-    updates.push('updated_at = NOW()');
+    updates.push('updated_at = CURRENT_TIMESTAMP');
     values.push(id);
 
     const updateQuery = `
