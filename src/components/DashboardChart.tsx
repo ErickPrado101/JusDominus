@@ -1,29 +1,34 @@
+import { useEffect, useState } from 'react'
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts'
-
-const dadosSemanais = [
-  { dia: 'Seg', leads: 4, consultorias: 1 },
-  { dia: 'Ter', leads: 6, consultorias: 2 },
-  { dia: 'Qua', leads: 3, consultorias: 1 },
-  { dia: 'Qui', leads: 5, consultorias: 2 },
-  { dia: 'Sex', leads: 4, consultorias: 1 },
-  { dia: 'Sáb', leads: 2, consultorias: 1 },
-  { dia: 'Dom', leads: 0, consultorias: 0 },
-]
-
-const dadosMensais = [
-  { semana: 'Sem 1', leads: 18, consultorias: 7 },
-  { semana: 'Sem 2', leads: 24, consultorias: 9 },
-  { semana: 'Sem 3', leads: 21, consultorias: 8 },
-  { semana: 'Sem 4', leads: 27, consultorias: 11 },
-]
+import { dashboard as dashboardApi } from '@/lib/api'
 
 interface DashboardChartProps {
   periodo: 'semana' | 'mes'
 }
 
 export default function DashboardChart({ periodo }: DashboardChartProps) {
-  const dados = periodo === 'semana' ? dadosSemanais : dadosMensais
-  const xAxisKey = periodo === 'semana' ? 'dia' : 'semana'
+  const [dados, setDados] = useState<Array<{ data: string; leads: number; convertidos: number }>>([])
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoading(true)
+        const res = await dashboardApi.chartData(periodo)
+        const norm = (res as any[]).map((r) => ({
+          data: r.data,
+          leads: Number(r.leads) || 0,
+          convertidos: Number(r.convertidos) || 0,
+        }))
+        setDados(norm)
+      } catch {
+        setDados([])
+      } finally {
+        setLoading(false)
+      }
+    }
+    load()
+  }, [periodo])
 
   return (
     <div className="h-[300px]">
@@ -31,7 +36,7 @@ export default function DashboardChart({ periodo }: DashboardChartProps) {
         <BarChart data={dados} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
           <XAxis 
-            dataKey={xAxisKey} 
+            dataKey="data" 
             className="text-xs"
             stroke="hsl(var(--muted-foreground))"
           />
@@ -54,9 +59,9 @@ export default function DashboardChart({ periodo }: DashboardChartProps) {
             radius={[2, 2, 0, 0]}
           />
           <Bar 
-            dataKey="consultorias" 
+            dataKey="convertidos" 
             fill="hsl(var(--success))" 
-            name="Consultorias"
+            name="Convertidos"
             radius={[2, 2, 0, 0]}
           />
         </BarChart>

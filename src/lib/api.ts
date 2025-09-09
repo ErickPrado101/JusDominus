@@ -517,6 +517,10 @@ export const billing = {
     return api.post<{ invoice: any }>(`/billing/invoices/${id}/pay`);
   },
 
+  delete: async (id: string): Promise<{ message: string }> => {
+    return api.delete<{ message: string }>(`/billing/invoices/${id}`);
+  },
+
   getSummary: async (days: number = 7): Promise<{ data: any[] }> => {
     return api.get<{ data: any[] }>(`/billing/summary?days=${days}`);
   }

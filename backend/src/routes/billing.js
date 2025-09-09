@@ -67,6 +67,18 @@ router.post('/invoices/:id/pay', authenticateToken, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Excluir fatura
+router.delete('/invoices/:id', authenticateToken, async (req, res, next) => {
+  try {
+    await ensureTable();
+    const { id } = req.params;
+    const found = await query(`SELECT id FROM invoices WHERE id = ?`, [id]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Fatura não encontrada' });
+    await query(`DELETE FROM invoices WHERE id = ?`, [id]);
+    res.json({ message: 'Fatura excluída' });
+  } catch (err) { next(err); }
+});
+
 // Resumo simples
 router.get('/summary', authenticateToken, async (req, res, next) => {
   try {

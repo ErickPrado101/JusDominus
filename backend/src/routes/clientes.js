@@ -22,7 +22,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
 
     let baseQuery = `
       SELECT 
-        id, nome, email, telefone, tipo_pessoa, endereco, observacoes, created_at, updated_at
+        id, name as nome, email, telefone, tipo_pessoa, endereco, observacoes, created_at, updated_at
       FROM clientes
       WHERE 1=1
     `;
@@ -75,7 +75,15 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
 
     const result = await query(`
       SELECT 
-        c.*,
+        c.id,
+        c.name as nome,
+        c.email,
+        c.telefone,
+        c.tipo_pessoa,
+        c.endereco,
+        c.observacoes,
+        c.created_at,
+        c.updated_at,
         COUNT(a.id) as total_atendimentos,
         MAX(a.data_agendamento) as ultimo_atendimento
       FROM clientes c
@@ -123,7 +131,7 @@ router.post('/', authenticateToken, authorizeRoles('admin', 'escritorio'), async
     const { nome, email, telefone, tipo_pessoa, endereco, observacoes } = value;
 
     const result = await query(`
-      INSERT INTO clientes (nome, email, telefone, tipo_pessoa, endereco, observacoes, created_by)
+      INSERT INTO clientes (name, email, telefone, tipo_pessoa, endereco, observacoes, created_by)
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `, [nome, email, telefone, tipo_pessoa, JSON.stringify(endereco), observacoes, req.user.id]);
 
@@ -175,7 +183,8 @@ router.put('/:id', authenticateToken, authorizeRoles('admin', 'escritorio'), asy
           updates.push(`${key} = ?`);
           values.push(JSON.stringify(val));
         } else {
-          updates.push(`${key} = ?`);
+          const column = key === 'nome' ? 'name' : key;
+          updates.push(`${column} = ?`);
           values.push(val);
         }
       }
@@ -188,7 +197,7 @@ router.put('/:id', authenticateToken, authorizeRoles('admin', 'escritorio'), asy
     values.push(id);
 
     const updateQuery = `
-      UPDATE clientes SET ${updates.join(', ')}, updated_at = NOW()
+      UPDATE clientes SET ${updates.join(', ')}, updated_at = datetime('now')
       WHERE id = ?
     `;
 
@@ -239,7 +248,7 @@ router.get('/search/autocomplete', authenticateToken, async (req, res, next) => 
       WHERE name LIKE ? OR telefone LIKE ? OR email LIKE ?
       ORDER BY name ASC
       LIMIT ?
-    `, [`%${q}%`, limit]);
+    `, [`%${q}%`, `%${q}%`, `%${q}%`, limit]);
 
     res.json(result.rows);
 
@@ -256,8 +265,8 @@ router.get('/stats/overview', authenticateToken, async (req, res, next) => {
         COUNT(*) as total_clientes,
         COUNT(CASE WHEN tipo_pessoa = 'fisica' THEN 1 END) as pessoas_fisicas,
         COUNT(CASE WHEN tipo_pessoa = 'juridica' THEN 1 END) as pessoas_juridicas,
-        COUNT(CASE WHEN created_at >= NOW() - INTERVAL '30 days' THEN 1 END) as novos_mes,
-        COUNT(CASE WHEN created_at >= NOW() - INTERVAL '7 days' THEN 1 END) as novos_semana
+        COUNT(CASE WHEN created_at >= datetime('now','-30 days') THEN 1 END) as novos_mes,
+        COUNT(CASE WHEN created_at >= datetime('now','-7 days') THEN 1 END) as novos_semana
       FROM clientes
     `);
 

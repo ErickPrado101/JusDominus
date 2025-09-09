@@ -10,32 +10,38 @@ router.get('/stats', authenticateToken, async (req, res, next) => {
   try {
     const { periodo = 'mes' } = req.query;
     
-    let dateFilter = '';
-    let previousDateFilter = '';
+    let createdAtFilter = '';
+    let previousCreatedAtFilter = '';
+    let dataInicioFilter = '';
+    let previousDataInicioFilter = '';
     
     if (periodo === 'semana') {
-      dateFilter = "AND created_at >= datetime('now','-7 days')";
-      previousDateFilter = "AND created_at >= datetime('now','-14 days') AND created_at < datetime('now','-7 days')";
+      createdAtFilter = "AND created_at >= datetime('now','-7 days')";
+      previousCreatedAtFilter = "AND created_at >= datetime('now','-14 days') AND created_at < datetime('now','-7 days')";
+      dataInicioFilter = "AND data_inicio >= datetime('now','-7 days')";
+      previousDataInicioFilter = "AND data_inicio >= datetime('now','-14 days') AND data_inicio < datetime('now','-7 days')";
     } else if (periodo === 'mes') {
-      dateFilter = "AND created_at >= datetime('now','-30 days')";
-      previousDateFilter = "AND created_at >= datetime('now','-60 days') AND created_at < datetime('now','-30 days')";
+      createdAtFilter = "AND created_at >= datetime('now','-30 days')";
+      previousCreatedAtFilter = "AND created_at >= datetime('now','-60 days') AND created_at < datetime('now','-30 days')";
+      dataInicioFilter = "AND data_inicio >= datetime('now','-30 days')";
+      previousDataInicioFilter = "AND data_inicio >= datetime('now','-60 days') AND data_inicio < datetime('now','-30 days')";
     }
 
     // Estatísticas atuais
     const currentStats = await query(`
       SELECT 
-        (SELECT COUNT(*) FROM leads WHERE 1=1 ${dateFilter}) as leads_iniciados,
-        (SELECT COUNT(*) FROM atendimentos WHERE status = 'agendado' ${dateFilter}) as consultorias_agendadas,
-        (SELECT COUNT(*) FROM agenda WHERE DATE(data_inicio) = CURRENT_DATE AND status != 'cancelado') as agendamentos_hoje,
-        (SELECT COUNT(*) FROM agenda WHERE DATE(data_inicio) = CURRENT_DATE + INTERVAL '1 day' AND status != 'cancelado') as agendamentos_amanha,
-        (SELECT COUNT(*) FROM clientes ${dateFilter}) as novos_clientes
+        (SELECT COUNT(*) FROM leads WHERE 1=1 ${createdAtFilter}) as leads_iniciados,
+        (SELECT COUNT(*) FROM agenda WHERE tipo = 'consultoria' AND status != 'cancelado' ${dataInicioFilter}) as consultorias_agendadas,
+        (SELECT COUNT(*) FROM agenda WHERE DATE(data_inicio) = DATE('now') AND status != 'cancelado') as agendamentos_hoje,
+        (SELECT COUNT(*) FROM agenda WHERE DATE(data_inicio) = DATE('now','+1 day') AND status != 'cancelado') as agendamentos_amanha,
+        (SELECT COUNT(*) FROM clientes WHERE 1=1 ${createdAtFilter}) as novos_clientes
     `);
 
     // Estatísticas do período anterior para comparação
     const previousStats = await query(`
       SELECT 
-        (SELECT COUNT(*) FROM leads WHERE 1=1 ${previousDateFilter}) as leads_anteriores,
-        (SELECT COUNT(*) FROM atendimentos WHERE status = 'agendado' ${previousDateFilter}) as consultorias_anteriores
+        (SELECT COUNT(*) FROM leads WHERE 1=1 ${previousCreatedAtFilter}) as leads_anteriores,
+        (SELECT COUNT(*) FROM agenda WHERE tipo = 'consultoria' AND status != 'cancelado' ${previousDataInicioFilter}) as consultorias_anteriores
     `);
 
     const current = currentStats.rows[0];
@@ -43,11 +49,11 @@ router.get('/stats', authenticateToken, async (req, res, next) => {
 
     // Calcular taxa de conversão
     const leadsTotal = await query(`
-      SELECT COUNT(*) as total FROM leads WHERE 1=1 ${dateFilter}
+      SELECT COUNT(*) as total FROM leads WHERE 1=1 ${createdAtFilter}
     `);
     
     const leadsConvertidos = await query(`
-      SELECT COUNT(*) as convertidos FROM leads WHERE status = 'concluido' ${dateFilter}
+      SELECT COUNT(*) as convertidos FROM leads WHERE status = 'concluido' ${createdAtFilter}
     `);
 
     const taxaConversao = leadsTotal.rows[0].total > 0 
@@ -145,7 +151,7 @@ router.get('/chart-data', authenticateToken, async (req, res, next) => {
 // Dashboard - Próximos agendamentos
 router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) => {
   try {
-    const { limit = 5 } = req.query;
+    const { limit = 5, all = 'false' } = req.query;
 
     const result = await query(`
       SELECT 
@@ -158,11 +164,11 @@ router.get('/proximos-agendamentos', authenticateToken, async (req, res, next) =
       FROM agenda ag
       LEFT JOIN clientes c ON ag.cliente_id = c.id
       LEFT JOIN users u ON ag.advogado_id = u.id
-      WHERE ag.data_inicio >= NOW()
+      WHERE ${String(all).toLowerCase() === 'true' ? '1=1' : "datetime(ag.data_inicio) >= datetime('now')"}
       AND ag.status != 'cancelado'
       ORDER BY ag.data_inicio ASC
-      LIMIT ?
-    `, [limit]);
+      ${String(all).toLowerCase() === 'true' ? '' : 'LIMIT ?'}
+    `, String(all).toLowerCase() === 'true' ? [] : [limit]);
 
     const agendamentos = result.rows.map(row => ({
       id: row.id,
@@ -187,9 +193,9 @@ router.get('/leads-por-origem', authenticateToken, async (req, res, next) => {
     
     let dateFilter = '';
     if (periodo === 'semana') {
-      dateFilter = "AND data_entrada >= NOW() - INTERVAL '7 days'";
+      dateFilter = "AND data_entrada >= datetime('now','-7 days')";
     } else if (periodo === 'mes') {
-      dateFilter = "AND data_entrada >= NOW() - INTERVAL '30 days'";
+      dateFilter = "AND data_entrada >= datetime('now','-30 days')";
     }
 
     const result = await query(`
@@ -229,7 +235,7 @@ router.get('/atividades-recentes', authenticateToken, async (req, res, next) => 
         data_entrada as data,
         plataforma
       FROM leads
-      WHERE data_entrada >= NOW() - INTERVAL '7 days'
+      WHERE data_entrada >= datetime('now','-7 days')
       ORDER BY data_entrada DESC
       LIMIT 5
     `);
@@ -242,7 +248,7 @@ router.get('/atividades-recentes', authenticateToken, async (req, res, next) => 
         created_at as data,
         null as plataforma
       FROM clientes
-      WHERE created_at >= NOW() - INTERVAL '7 days'
+      WHERE created_at >= datetime('now','-7 days')
       ORDER BY created_at DESC
       LIMIT 5
     `);
@@ -255,7 +261,7 @@ router.get('/atividades-recentes', authenticateToken, async (req, res, next) => 
         created_at as data,
         tipo as plataforma
       FROM agenda
-      WHERE created_at >= NOW() - INTERVAL '7 days'
+      WHERE created_at >= datetime('now','-7 days')
       ORDER BY created_at DESC
       LIMIT 5
     `);

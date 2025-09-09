@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import DashboardChart from "@/components/DashboardChart"
-import { dashboard as dashboardApi } from "@/lib/api"
+import { dashboard as dashboardApi, billing as billingApi } from "@/lib/api"
 import { 
   Users, 
   Calendar, 
@@ -27,6 +27,9 @@ export default function Dashboard() {
     leads_anteriores: 0,
     consultorias_anteriores: 0,
   })
+  const [proximos, setProximos] = useState<Array<{ id: string; titulo: string; data_inicio: string; cliente?: string }>>([])
+  const [showAll, setShowAll] = useState(false)
+  const [recebiveis, setRecebiveis] = useState<{ open: { count: number; total: number }, paid: { count: number; total: number } } | null>(null)
 
   useEffect(() => {
     const load = async () => {
@@ -38,9 +41,38 @@ export default function Dashboard() {
     load()
   }, [periodo])
 
+  useEffect(() => {
+    const loadProximos = async () => {
+      try {
+        const list = await (showAll ? fetch(((import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api') + '/dashboard/proximos-agendamentos?all=true', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } }).then(r => r.json()) : dashboardApi.proximosAgendamentos(5))
+        setProximos(list as any)
+      } catch {
+        setProximos([])
+      }
+    }
+    loadProximos()
+    const onAgendaUpdated = () => loadProximos()
+    window.addEventListener('agenda:updated', onAgendaUpdated)
+    return () => window.removeEventListener('agenda:updated', onAgendaUpdated)
+  }, [showAll])
+
+  useEffect(() => {
+    const loadRecebiveis = async () => {
+      try {
+        const summary = await billingApi.getSummary(30)
+        const open = summary.data.find((d: any) => d.status === 'open') || { count: 0, total: 0 }
+        const paid = summary.data.find((d: any) => d.status === 'paid') || { count: 0, total: 0 }
+        setRecebiveis({ open, paid })
+      } catch {
+        setRecebiveis({ open: { count: 0, total: 0 }, paid: { count: 0, total: 0 } })
+      }
+    }
+    loadRecebiveis()
+  }, [])
+
   const exportarPDF = () => {
-    const url = `/api/dashboard/relatorio.pdf?periodo=${periodo}`
-    // abre em nova aba usando token se necessário (para simplificar, sem header)
+    const base = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api'
+    const url = `${base}/dashboard/relatorio.pdf?periodo=${periodo}`
     window.open(url, '_blank')
   }
 
@@ -180,7 +212,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-foreground">
-              3
+              {proximos.length}
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               Hoje e amanhã
@@ -204,7 +236,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Recebíveis (Simulado) */}
+        {/* Recebíveis (dados reais de billing) */}
         <Card className="bg-gradient-card shadow-card">
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
@@ -219,13 +251,32 @@ export default function Dashboard() {
                 <Button variant={daysReceivables === 30 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(30)}>30d</Button>
               </div>
             </div>
-            <div className="h-64 flex items-center justify-center text-muted-foreground">
-              <p>Gráfico de recebíveis em desenvolvimento</p>
-            </div>
+            {recebiveis ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Card>
+                  <CardContent className="p-4">
+                    <p className="text-sm text-muted-foreground">Em aberto</p>
+                    <p className="text-2xl font-bold text-foreground">R$ {recebiveis.open.total.toFixed(2)}</p>
+                    <p className="text-xs text-muted-foreground">{recebiveis.open.count} faturas</p>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="p-4">
+                    <p className="text-sm text-muted-foreground">Pagas</p>
+                    <p className="text-2xl font-bold text-foreground">R$ {recebiveis.paid.total.toFixed(2)}</p>
+                    <p className="text-xs text-muted-foreground">{recebiveis.paid.count} faturas</p>
+                  </CardContent>
+                </Card>
+              </div>
+            ) : (
+              <div className="h-24 flex items-center justify-center text-muted-foreground">
+                <p>Carregando recebíveis...</p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
-        {/* Próximos Agendamentos */}
+        {/* Próximos Agendamentos (dados reais) */}
         <Card className="bg-gradient-card shadow-card">
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
@@ -234,54 +285,32 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {[
-                {
-                  cliente: "Maria Santos",
-                  assunto: "Direito Trabalhista",
-                  horario: "14:00",
-                  data: "Hoje"
-                },
-                {
-                  cliente: "João Oliveira",
-                  assunto: "Direito Civil",
-                  horario: "10:00",
-                  data: "Amanhã"
-                },
-                {
-                  cliente: "Ana Costa",
-                  assunto: "Direito Família",
-                  horario: "16:30",
-                  data: "Amanhã"
-                }
-              ].map((agendamento, index) => (
-                <div 
-                  key={index}
-                  className="flex items-center justify-between p-3 bg-accent rounded-lg"
-                >
-                  <div className="flex-1">
-                    <p className="font-medium text-sm text-foreground">
-                      {agendamento.cliente}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {agendamento.assunto}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs font-medium text-primary">
-                      {agendamento.data}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {agendamento.horario}
-                    </p>
-                  </div>
-                </div>
-              ))}
+            <div className="flex justify-end mb-2">
+              <Button variant="outline" size="sm" onClick={() => setShowAll(v => !v)}>
+                {showAll ? 'Mostrar futuros' : 'Mostrar todos'}
+              </Button>
             </div>
-            
-            <Button variant="outline" className="w-full mt-4">
-              Ver Toda Agenda
-            </Button>
+            {proximos.length === 0 ? (
+              <div className="text-center py-8">
+                <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
+                <p className="text-muted-foreground">Nenhum agendamento encontrado</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {proximos.map((p) => (
+                  <a key={p.id} href={`/#/agenda?date=${encodeURIComponent(new Date(p.data_inicio).toISOString().slice(0,10))}`} className="flex items-center justify-between p-3 bg-accent rounded-lg hover:bg-accent/80">
+                    <div className="flex-1">
+                      <p className="font-medium text-sm text-foreground line-clamp-1">{p.titulo}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(p.data_inicio).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
+                      </p>
+                    </div>
+                  </a>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>

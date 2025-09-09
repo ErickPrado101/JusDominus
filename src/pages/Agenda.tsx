@@ -25,7 +25,7 @@ interface Agendamento {
   data: string
   horario: string
   plataforma: "presencial" | "online" | "telefone"
-  status: "pendente" | "realizada" | "cancelada"
+  status: "agendado" | "confirmado" | "concluido" | "cancelado"
   observacoes?: string
 }
 
@@ -42,9 +42,10 @@ const getPlataformaIcon = (plataforma: string) => {
 
 const getStatusColor = (status: string): "default" | "secondary" | "destructive" | "outline" => {
   switch (status) {
-    case "pendente": return "secondary"
-    case "realizada": return "default"
-    case "cancelada": return "destructive"
+    case "agendado": return "secondary"
+    case "confirmado": return "default"
+    case "concluido": return "default"
+    case "cancelado": return "destructive"
     default: return "outline"
   }
 }
@@ -55,7 +56,7 @@ export default function Agenda() {
   const [statusFilter, setStatusFilter] = useState<string>("todos")
   const [formOpen, setFormOpen] = useState(false)
   const [form, setForm] = useState<Agendamento>({
-    id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'pendente', observacoes: ''
+    id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'agendado', observacoes: ''
   })
 
   const [items, setItems] = useState<Agendamento[]>(mockAgendamentos)
@@ -64,21 +65,56 @@ export default function Agenda() {
   const [editForm, setEditForm] = useState<Agendamento | null>(null)
   const [deleting, setDeleting] = useState<Agendamento | null>(null)
 
+  // Helpers para tratar datas em horário local
+  const toLocalDateString = (d: Date) => {
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const da = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${da}`
+  }
+
+  const toLocalTimeString = (d: Date) => {
+    const h = String(d.getHours()).padStart(2, '0')
+    const mi = String(d.getMinutes()).padStart(2, '0')
+    return `${h}:${mi}`
+  }
+
+  const parseLocalDateTime = (dateStr: string, timeStr: string) => {
+    const [y, m, d] = dateStr.split('-').map(Number)
+    const [hh, mm] = timeStr.split(':').map(Number)
+    return new Date(y, m - 1, d, hh, mm, 0, 0)
+  }
+
   useEffect(() => {
+    // Ler ?date=YYYY-MM-DD da URL (hash router)
+    try {
+      const hash = window.location.hash || ''
+      const qIndex = hash.indexOf('?')
+      if (qIndex >= 0) {
+        const qs = new URLSearchParams(hash.slice(qIndex + 1))
+        const d = qs.get('date')
+        if (d) {
+          const [y, m, da] = d.split('-').map(Number)
+          const dt = new Date(y, (m || 1) - 1, da || 1)
+          if (!isNaN(dt.getTime())) setSelectedDate(dt)
+        }
+      }
+    } catch { /* noop */ }
+
     const load = async () => {
       try {
         setLoading(true)
         const res = await agendaApi.list() as any
         const data = (res?.agendamentos || res) as any[]
         const mapped: Agendamento[] = data.map((a: any) => {
-          const start = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+          const start = new Date(a.data_inicio)
           return {
             id: String(a.id),
             cliente: a.cliente?.nome || 'Cliente',
             telefone: a.cliente?.telefone || '',
             assunto: a.titulo || a.assunto || 'Assunto',
-            data: start.toISOString().slice(0,10),
-            horario: start.toISOString().slice(11,16),
+            data: toLocalDateString(start),
+            horario: toLocalTimeString(start),
             plataforma: 'presencial',
             status: a.status || 'pendente',
             observacoes: a.observacoes || ''
@@ -102,13 +138,13 @@ export default function Agenda() {
   })
 
   const agendamentosHoje = filteredAgendamentos.filter(
-    agendamento => agendamento.data === new Date().toISOString().split('T')[0]
+    agendamento => agendamento.data === toLocalDateString(new Date())
   )
 
-  const proximosAgendamentos = filteredAgendamentos
-    .filter(agendamento => new Date(agendamento.data) >= new Date())
-    .sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime())
-    .slice(0, 5)
+  // Mostrar TODOS os agendamentos (passados e futuros), ordenados por data+hora
+  const agendamentosOrdenados = filteredAgendamentos
+    .slice()
+    .sort((a, b) => parseLocalDateTime(a.data, a.horario).getTime() - parseLocalDateTime(b.data, b.horario).getTime())
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -129,13 +165,14 @@ export default function Agenda() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="todos">Todos</SelectItem>
-              <SelectItem value="pendente">Pendentes</SelectItem>
-              <SelectItem value="realizada">Realizadas</SelectItem>
-              <SelectItem value="cancelada">Canceladas</SelectItem>
+              <SelectItem value="agendado">Agendados</SelectItem>
+              <SelectItem value="confirmado">Confirmados</SelectItem>
+              <SelectItem value="concluido">Concluídos</SelectItem>
+              <SelectItem value="cancelado">Cancelados</SelectItem>
             </SelectContent>
           </Select>
           
-          <Button className="bg-gradient-primary" onClick={() => { setFormOpen(true); setForm({ id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'pendente', observacoes: '' }) }}>
+          <Button className="bg-gradient-primary" onClick={() => { setFormOpen(true); setForm({ id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'agendado', observacoes: '' }) }}>
             <Plus className="h-4 w-4 mr-2" />
             Nova Consultoria
           </Button>
@@ -157,12 +194,18 @@ export default function Agenda() {
               selected={selectedDate}
               onSelect={(date) => date && setSelectedDate(date)}
               className="rounded-md border-0"
+              modifiers={{
+                hasEvents: filteredAgendamentos.map(a => new Date(a.data + 'T' + a.horario + ':00')),
+              }}
+              modifiersClassNames={{
+                hasEvents: "bg-primary/20 hover:bg-primary/30",
+              }}
             />
             
             <div className="mt-4 space-y-2">
-              <h4 className="font-medium text-sm text-foreground">Hoje</h4>
-              {agendamentosHoje.length > 0 ? (
-                agendamentosHoje.map((agendamento) => (
+              <h4 className="font-medium text-sm text-foreground">{selectedDate.toLocaleDateString('pt-BR')}</h4>
+              {filteredAgendamentos.filter(a => a.data === toLocalDateString(selectedDate)).length > 0 ? (
+                filteredAgendamentos.filter(a => a.data === toLocalDateString(selectedDate)).map((agendamento) => (
                   <div key={agendamento.id} className="flex items-center space-x-2 text-xs">
                     <Clock className="h-3 w-3 text-muted-foreground" />
                     <span className="text-foreground">{agendamento.horario}</span>
@@ -172,17 +215,17 @@ export default function Agenda() {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-muted-foreground">Nenhum agendamento hoje</p>
+                <p className="text-xs text-muted-foreground">Nenhum agendamento para a data</p>
               )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Lista de Agendamentos */}
+        {/* Lista de Agendamentos (todos) */}
         <Card className="lg:col-span-2 bg-gradient-card shadow-card">
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
-              <span>Próximos Agendamentos</span>
+              <span>Agendamentos</span>
               <Select value={viewMode} onValueChange={(value: "mes" | "semana") => setViewMode(value)}>
                 <SelectTrigger className="w-[120px]">
                   <SelectValue />
@@ -214,7 +257,7 @@ export default function Agenda() {
                     <Button variant="outline" size="sm" onClick={() => setFormOpen(false)}>Cancelar</Button>
                     <Button size="sm" className="bg-gradient-primary" onClick={async () => {
                       try {
-                        const start = new Date(`${form.data}T${form.horario}:00`)
+                        const start = parseLocalDateTime(form.data, form.horario)
                         const end = new Date(start.getTime() + 60 * 60 * 1000)
                         const payload = {
                           titulo: form.assunto,
@@ -233,20 +276,22 @@ export default function Agenda() {
                         const res = await agendaApi.list() as any
                         const data = (res?.agendamentos || res) as any[]
                         const mapped: Agendamento[] = data.map((a: any) => {
-                          const start2 = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+                          const start2 = new Date(a.data_inicio)
                           return {
                             id: String(a.id),
                             cliente: a.cliente?.nome || 'Cliente',
                             telefone: a.cliente?.telefone || '',
                             assunto: a.titulo || a.assunto || 'Assunto',
-                            data: start2.toISOString().slice(0,10),
-                            horario: start2.toISOString().slice(11,16),
+                            data: toLocalDateString(start2),
+                            horario: toLocalTimeString(start2),
                             plataforma: 'presencial',
-                            status: a.status || 'pendente',
+                            status: a.status || 'agendado',
                             observacoes: a.observacoes || ''
                           }
                         })
                         setItems(mapped)
+                        // Notificar outras telas (ex: Dashboard) para recarregar próximos agendamentos
+                        window.dispatchEvent(new CustomEvent('agenda:updated'))
                       } catch {
                         toast.error('Falha ao criar agendamento')
                       }
@@ -254,7 +299,7 @@ export default function Agenda() {
                   </div>
                 </Card>
               )}
-              {proximosAgendamentos.map((agendamento) => (
+              {agendamentosOrdenados.map((agendamento) => (
                 <Card key={agendamento.id} className="p-4 hover:shadow-card transition-shadow">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 space-y-2">
@@ -270,7 +315,7 @@ export default function Agenda() {
                             <Button size="sm" className="bg-gradient-primary" onClick={async () => {
                               if (!editForm) return
                               try {
-                                const start = new Date(`${editForm.data}T${editForm.horario}:00`)
+                                const start = parseLocalDateTime(editForm.data, editForm.horario)
                                 const end = new Date(start.getTime() + 60 * 60 * 1000)
                                 const payload = {
                                   titulo: editForm.assunto,
@@ -290,20 +335,21 @@ export default function Agenda() {
                                 const res = await agendaApi.list() as any
                                 const data = (res?.agendamentos || res) as any[]
                                 const mapped: Agendamento[] = data.map((a: any) => {
-                                  const start2 = new Date(typeof a.data_inicio === 'number' ? a.data_inicio : a.data_inicio)
+                                  const start2 = new Date(a.data_inicio)
                                   return {
                                     id: String(a.id),
                                     cliente: a.cliente?.nome || 'Cliente',
                                     telefone: a.cliente?.telefone || '',
                                     assunto: a.titulo || a.assunto || 'Assunto',
-                                    data: start2.toISOString().slice(0,10),
-                                    horario: start2.toISOString().slice(11,16),
+                                    data: toLocalDateString(start2),
+                                    horario: toLocalTimeString(start2),
                                     plataforma: 'presencial',
-                                    status: a.status || 'pendente',
+                                    status: a.status || 'agendado',
                                     observacoes: a.observacoes || ''
                                   }
                                 })
                                 setItems(mapped)
+                                window.dispatchEvent(new CustomEvent('agenda:updated'))
                               } catch {
                                 toast.error('Falha ao atualizar agendamento')
                               }
@@ -367,6 +413,7 @@ export default function Agenda() {
                                 toast.success('Agendamento excluído')
                                 setDeleting(null)
                                 setItems(items.filter(i => i.id !== agendamento.id))
+                                window.dispatchEvent(new CustomEvent('agenda:updated'))
                               } catch {
                                 toast.error('Falha ao excluir agendamento')
                               }
@@ -379,7 +426,7 @@ export default function Agenda() {
                 </Card>
               ))}
               
-              {proximosAgendamentos.length === 0 && (
+              {agendamentosOrdenados.length === 0 && (
                 <div className="text-center py-8">
                   <CalendarIcon className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
                   <p className="text-muted-foreground">Nenhum agendamento encontrado</p>

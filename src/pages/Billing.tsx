@@ -52,6 +52,17 @@ export default function Billing() {
     }
   };
 
+  const removeInvoice = async (id: number) => {
+    try {
+      if (!confirm('Excluir esta fatura?')) return;
+      await billingApi.delete(String(id));
+      await load();
+      toast.success('Fatura excluída');
+    } catch {
+      toast.error('Falha ao excluir fatura');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
@@ -88,9 +99,12 @@ export default function Billing() {
                     <p className="text-sm text-foreground">{inv.customer} — R$ {inv.amount.toFixed(2)}</p>
                     <p className="text-xs text-muted-foreground">{inv.description || 'Sem descrição'} • {inv.status === 'paid' ? 'Paga' : 'Em aberto'}</p>
                   </div>
-                  {inv.status === 'open' && (
-                    <Button size="sm" onClick={() => pay(inv.id)}>Pagar</Button>
-                  )}
+                  <div className="flex gap-2">
+                    {inv.status === 'open' && (
+                      <Button size="sm" onClick={() => pay(inv.id)}>Pagar</Button>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => removeInvoice(inv.id)}>Excluir</Button>
+                  </div>
                 </div>
               ))}
             </div>

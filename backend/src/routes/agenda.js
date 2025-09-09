@@ -76,7 +76,7 @@ router.get('/', authenticateToken, async (req, res, next) => {
       queryParams.push(advogado_id);
     }
 
-    baseQuery += ` ORDER BY ag.data_inicio ASC`;
+    baseQuery += ` ORDER BY datetime(ag.data_inicio) ASC`;
 
     const result = await query(baseQuery, queryParams);
 
@@ -126,7 +126,7 @@ router.get('/:id', authenticateToken, async (req, res, next) => {
       FROM agenda ag
       LEFT JOIN clientes c ON ag.cliente_id = c.id
       LEFT JOIN users u ON ag.advogado_id = u.id
-      WHERE ag.id = $1
+      WHERE ag.id = ?
     `, [id]);
 
     if (result.rows.length === 0) {
@@ -279,15 +279,15 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
     if (value.advogado_id) {
       const conflictResult = await query(`
         SELECT id FROM agenda 
-        WHERE advogado_id = $1 
-        AND id != $2
+        WHERE advogado_id = ? 
+        AND id != ?
         AND status != 'cancelado'
         AND (
-          (data_inicio < $3 AND data_fim > $3) OR
-          (data_inicio < $4 AND data_fim > $4) OR
-          (data_inicio >= $3 AND data_fim <= $4)
+          (data_inicio < ? AND data_fim > ?) OR
+          (data_inicio < ? AND data_fim > ?) OR
+          (data_inicio >= ? AND data_fim <= ?)
         )
-      `, [value.advogado_id, id, value.data_inicio, value.data_fim]);
+      `, [value.advogado_id, id, value.data_inicio, value.data_fim, value.data_inicio, value.data_fim]);
 
       if (conflictResult.rows.length > 0) {
         return res.status(400).json({ 
@@ -300,7 +300,7 @@ router.put('/:id', authenticateToken, async (req, res, next) => {
       UPDATE agenda 
       SET titulo = ?, descricao = ?, data_inicio = ?, data_fim = ?, 
           tipo = ?, cliente_id = ?, advogado_id = ?, local = ?, 
-          observacoes = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+          observacoes = ?, status = ?, updated_at = datetime('now')
       WHERE id = ?
     `, [
       value.titulo, value.descricao, value.data_inicio, value.data_fim,
@@ -327,14 +327,11 @@ router.delete('/:id', authenticateToken, async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const result = await query(
-      'DELETE FROM agenda WHERE id = $1 RETURNING id',
-      [id]
-    );
-
-    if (result.rows.length === 0) {
+    const before = await query('SELECT id FROM agenda WHERE id = ?', [id]);
+    if (before.rows.length === 0) {
       return res.status(404).json({ error: 'Agendamento não encontrado' });
     }
+    await query('DELETE FROM agenda WHERE id = ?', [id]);
 
     res.json({ message: 'Agendamento deletado com sucesso' });
 
@@ -355,9 +352,9 @@ router.get('/hoje/list', authenticateToken, async (req, res, next) => {
       FROM agenda ag
       LEFT JOIN clientes c ON ag.cliente_id = c.id
       LEFT JOIN users u ON ag.advogado_id = u.id
-      WHERE DATE(ag.data_inicio) = CURRENT_DATE
+      WHERE DATE(datetime(ag.data_inicio)) = DATE('now')
       AND ag.status != 'cancelado'
-      ORDER BY ag.data_inicio ASC
+      ORDER BY datetime(ag.data_inicio) ASC
     `);
 
     const agendamentos = result.rows.map(row => ({
@@ -397,10 +394,10 @@ router.get('/proximos/list', authenticateToken, async (req, res, next) => {
       FROM agenda ag
       LEFT JOIN clientes c ON ag.cliente_id = c.id
       LEFT JOIN users u ON ag.advogado_id = u.id
-      WHERE ag.data_inicio >= NOW()
+      WHERE DATE(ag.data_inicio) >= DATE('now')
       AND ag.status != 'cancelado'
-      ORDER BY ag.data_inicio ASC
-      LIMIT $1
+      ORDER BY datetime(ag.data_inicio) ASC
+      LIMIT ?
     `, [limit]);
 
     const agendamentos = result.rows.map(row => ({
