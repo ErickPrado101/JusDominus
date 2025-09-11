@@ -17,6 +17,13 @@ out/
 .env.development.local
 .env.test.local
 .env.production.local
+# Permitir arquivos de exemplo de env no repositório
+!.env.example
+!backend/.env.example
+!src/.env.example
+!.env.sample
+!backend/.env.sample
+!src/.env.sample
 
 # Logs
 logs/

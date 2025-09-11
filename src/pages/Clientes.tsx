@@ -58,6 +58,7 @@ export default function Clientes() {
     try {
       await clientes.create(formData)
       toast.success('Cliente criado com sucesso!')
+      window.dispatchEvent(new CustomEvent('clientes:updated'))
       setShowNovoCliente(false)
       setFormData({ 
         nome: '', 
@@ -79,6 +80,7 @@ export default function Clientes() {
     try {
       await clientes.update(clienteSelecionado.id, formData)
       toast.success('Cliente atualizado com sucesso!')
+      window.dispatchEvent(new CustomEvent('clientes:updated'))
       setShowEditarCliente(false)
       setClienteSelecionado(null)
       setFormData({ 

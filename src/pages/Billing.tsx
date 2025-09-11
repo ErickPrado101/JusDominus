@@ -87,29 +87,8 @@ export default function Billing() {
       setLoading(true);
       const res = await billingApi.list();
       setInvoices(res.invoices || []);
-      // Simular carregamento de transações (implementar API real)
-      setTransactions([
-        {
-          id: 1,
-          type: 'income',
-          amount: 1500.00,
-          description: 'Honorários consultoria',
-          category: 'Consultoria',
-          date: '2024-01-15',
-          payment_method: 'PIX',
-          reference: 'INV-001'
-        },
-        {
-          id: 2,
-          type: 'expense',
-          amount: 200.00,
-          description: 'Material de escritório',
-          category: 'Equipamentos',
-          date: '2024-01-14',
-          payment_method: 'Cartão de Crédito',
-          reference: 'EXP-001'
-        }
-      ]);
+      const tx = await billingApi.listTransactions();
+      setTransactions(tx.transactions || []);
     } catch {
       setInvoices([]);
       setTransactions([]);
@@ -141,19 +120,14 @@ export default function Billing() {
       }
       const value = parseFloat(transactionForm.amount.replace(',', '.'));
       if (isNaN(value) || value <= 0) return toast.error('Valor inválido');
-      
-      const newTransaction: Transaction = {
-        id: Date.now(),
+      await billingApi.createTransaction({
         type: transactionForm.type,
         amount: value,
         description: transactionForm.description,
         category: transactionForm.category,
-        date: new Date().toISOString().split('T')[0],
         payment_method: transactionForm.payment_method,
-        reference: transactionForm.reference
-      };
-      
-      setTransactions(prev => [newTransaction, ...prev]);
+        reference: transactionForm.reference,
+      });
       setTransactionForm({
         type: 'income',
         amount: '',
@@ -162,6 +136,7 @@ export default function Billing() {
         payment_method: 'dinheiro',
         reference: ''
       });
+      await load();
       toast.success('Transação registrada');
     } catch {
       toast.error('Falha ao registrar transação');
@@ -189,10 +164,15 @@ export default function Billing() {
     }
   };
 
-  const removeTransaction = (id: number) => {
-    if (!confirm('Excluir esta transação?')) return;
-    setTransactions(prev => prev.filter(t => t.id !== id));
-    toast.success('Transação excluída');
+  const removeTransaction = async (id: number) => {
+    try {
+      if (!confirm('Excluir esta transação?')) return;
+      await billingApi.deleteTransaction(String(id));
+      await load();
+      toast.success('Transação excluída');
+    } catch {
+      toast.error('Falha ao excluir transação');
+    }
   };
 
   // Calcular totais

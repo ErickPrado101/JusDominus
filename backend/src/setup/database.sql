@@ -42,7 +42,7 @@ CREATE TABLE escritorios (
 CREATE TABLE advogados (
     id SERIAL PRIMARY KEY,
     user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    escritorio_id INTEGER REFERENCES users(id),
+    escritorio_id INTEGER REFERENCES escritorios(id),
     oab VARCHAR(50),
     telefone VARCHAR(20),
     endereco TEXT,

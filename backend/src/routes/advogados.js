@@ -110,7 +110,7 @@ router.delete('/:id', authenticateToken, async (req, res, next) => {
     
     // Verificar se advogado existe
     const exists = await query(
-      'SELECT u.id FROM users u JOIN advogados a ON a.user_id = u.id WHERE u.id = ? AND u.role = "advogado"',
+      "SELECT u.id FROM users u JOIN advogados a ON a.user_id = u.id WHERE u.id = ? AND u.role = 'advogado'",
       [id]
     );
     

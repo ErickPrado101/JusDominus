@@ -29,7 +29,7 @@ interface Agendamento {
   observacoes?: string
 }
 
-const mockAgendamentos: Agendamento[] = []
+// Removido: dados mockados. A lista inicial virá da API.
 
 const getPlataformaIcon = (plataforma: string) => {
   switch (plataforma) {
@@ -59,7 +59,7 @@ export default function Agenda() {
     id: '', cliente: '', telefone: '', assunto: '', data: new Date().toISOString().split('T')[0], horario: '09:00', plataforma: 'presencial', status: 'agendado', observacoes: ''
   })
 
-  const [items, setItems] = useState<Agendamento[]>(mockAgendamentos)
+  const [items, setItems] = useState<Agendamento[]>([])
   const [loading, setLoading] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState<Agendamento | null>(null)

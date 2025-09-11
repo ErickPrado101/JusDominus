@@ -31,8 +31,8 @@ export default function Advogados() {
   const fetchAdvogados = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/advogados');
-      setAdvogados(res.advogados || []);
+      const res = await api.get<{ advogados: Advogado[] }>('/advogados');
+      setAdvogados(res.advogados ?? []);
     } catch {
       // Handle fetch error silently for now
     } finally {
@@ -50,7 +50,6 @@ export default function Advogados() {
       fetchAdvogados();
       toast.success('Advogado criado com sucesso')
     } catch {
-      // Handle create error silently for now
       toast.error('Falha ao criar advogado')
     } finally {
       setSaving(false);
@@ -76,14 +75,11 @@ export default function Advogados() {
   async function deleteAdvogado() {
     if (!deleting) return
     try {
-      console.log(`Tentando excluir advogado com ID: ${deleting.id}`)
-      const response = await api.delete(`/advogados/${deleting.id}`)
-      console.log('Resposta da exclusão:', response)
+      await api.delete(`/advogados/${deleting.id}`)
       setDeleting(null)
       fetchAdvogados()
       toast.success('Advogado excluído')
-    } catch (error) {
-      console.error('Erro ao excluir advogado:', error)
+    } catch {
       toast.error('Falha ao excluir advogado')
     }
   }

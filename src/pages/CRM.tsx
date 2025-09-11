@@ -40,49 +40,7 @@ interface Lead {
   descricao?: string
 }
 
-const mockLeads: Lead[] = [
-  {
-    id: "1",
-    nome: "Maria Silva Santos",
-    telefone: "(11) 99999-1234",
-    assunto: "Divórcio consensual",
-    plataforma: "whatsapp",
-    dataEntrada: "2024-01-15T10:30:00",
-    status: "novo",
-    observacoes: "Cliente quer agilizar o processo. Tem toda documentação.",
-    descricao: "Quer se divorciar amigavelmente e já tem todos os documentos organizados"
-  },
-  {
-    id: "2",
-    nome: "João Carlos Oliveira",
-    telefone: "(11) 99999-5678",
-    assunto: "Rescisão trabalhista",
-    plataforma: "instagram",
-    dataEntrada: "2024-01-14T14:20:00",
-    status: "contato",
-    descricao: "Foi demitido sem justa causa e quer saber sobre direitos trabalhistas"
-  },
-  {
-    id: "3",
-    nome: "Ana Paula Costa",
-    telefone: "(11) 99999-9012",
-    assunto: "Inventário",
-    plataforma: "site",
-    dataEntrada: "2024-01-13T16:45:00",
-    status: "agendado",
-    descricao: "Precisa fazer inventário após falecimento do pai, tem muitos bens envolvidos"
-  },
-  {
-    id: "4",
-    nome: "Carlos Eduardo",
-    telefone: "(11) 99999-3456",
-    assunto: "Pensão alimentícia",
-    plataforma: "whatsapp",
-    dataEntrada: "2024-01-12T09:15:00",
-    status: "concluido",
-    descricao: "Quer revisar valor da pensão alimentícia dos filhos menores"
-  }
-]
+// Removido: dados mockados de leads. Agora tudo carrega via API.
 
 const kanbanColumns = [
   { id: "novo", titulo: "Novos Leads", cor: "info" },
@@ -164,7 +122,7 @@ export default function CRM() {
       } as any)
       // Recarregar da API para garantir IDs reais
       const res = await crm.leads.list({ limit: 100 }) as any
-      const rows = (res?.leads || []) as any[]
+      const rows = (res?.leads || res || []) as any[]
       const mapped: Lead[] = rows.map((r: any) => ({
         id: String(r.id),
         nome: r.nome,
@@ -177,6 +135,7 @@ export default function CRM() {
         descricao: r.descricao,
       }))
       setLeads(mapped)
+      window.dispatchEvent(new CustomEvent('crm:updated'))
       toast.success('Lead adicionado com sucesso!')
     } catch (error) {
       toast.error('Erro ao criar lead')
@@ -189,6 +148,7 @@ export default function CRM() {
     try {
       await crm.leads.delete(leadId)
       setLeads(leads.filter(lead => lead.id !== leadId))
+      window.dispatchEvent(new CustomEvent('crm:updated'))
       toast.success('Lead excluído com sucesso!')
     } catch (error) {
       console.error('Erro ao excluir lead:', error)
@@ -229,15 +189,16 @@ export default function CRM() {
         observacoes: editForm.observacoes?.trim() || ''
       }
       
-      const response = await crm.leads.update(editForm.id, updateData)
+      const response = await crm.leads.update(editForm.id, updateData) as any
       
-      if (response.success) {
+      if (response?.lead || response?.success || response?.message) {
         setLeads(leads.map(lead => 
           lead.id === editForm.id ? { ...lead, ...updateData } : lead
         ))
         
         setIsEditLeadOpen(false)
         setEditForm(null)
+        window.dispatchEvent(new CustomEvent('crm:updated'))
         toast.success('Lead atualizado com sucesso!')
       } else {
         toast.error('Erro ao atualizar lead')
@@ -289,9 +250,9 @@ export default function CRM() {
         status: 'agendado' as const
       }
       
-      const response = await agenda.create(agendamentoData)
+      const response = await agenda.create(agendamentoData) as any
       
-      if (response.success) {
+      if (response?.agendamento || response?.success) {
         // Atualizar status do lead para agendado
         await crm.leads.update(selectedLead.id, { status: 'agendado' })
         
@@ -306,6 +267,8 @@ export default function CRM() {
           data_fim: '',
           observacoes: ''
         })
+        window.dispatchEvent(new CustomEvent('agenda:updated'))
+        window.dispatchEvent(new CustomEvent('crm:updated'))
         toast.success('Consulta agendada com sucesso!')
       } else {
         toast.error('Erro ao agendar consulta')

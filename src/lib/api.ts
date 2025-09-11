@@ -557,6 +557,41 @@ export const billing = {
     
     return api.get<{ invoices: any[]; pagination: any }>(endpoint);
   },
+  // Transações
+  listTransactions: async (params?: {
+    page?: number;
+    limit?: number;
+    type?: 'all' | 'income' | 'expense';
+    search?: string;
+  }): Promise<{ transactions: any[]; pagination: any }> => {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          searchParams.append(key, value.toString());
+        }
+      });
+    }
+    const queryString = searchParams.toString();
+    const endpoint = `/billing/transactions${queryString ? `?${queryString}` : ''}`;
+    return api.get(endpoint);
+  },
+
+  createTransaction: async (data: {
+    type: 'income' | 'expense';
+    amount: number;
+    description: string;
+    category?: string;
+    date?: string;
+    payment_method?: string;
+    reference?: string;
+  }): Promise<{ transaction: any }> => {
+    return api.post('/billing/transactions', data);
+  },
+
+  deleteTransaction: async (id: string): Promise<{ message: string }> => {
+    return api.delete(`/billing/transactions/${id}`);
+  },
 
   create: async (data: {
     customer: string;

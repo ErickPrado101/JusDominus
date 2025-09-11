@@ -57,7 +57,15 @@ export default function Atendimentos() {
     try {
       setLoading(true)
       const response = await agenda.list()
-      setAgendamentos(response as any)
+      setAgendamentos((response as any[]).map((a: any) => ({
+        id: String(a.id),
+        titulo: a.titulo || a.assunto || 'Assunto',
+        data_inicio: a.data_inicio,
+        data_fim: a.data_fim,
+        cliente_nome: a.cliente?.nome,
+        cliente_telefone: a.cliente?.telefone,
+        status: a.status || 'agendado'
+      })))
     } catch (error) {
       toast.error('Erro ao carregar agendamentos')
     } finally {

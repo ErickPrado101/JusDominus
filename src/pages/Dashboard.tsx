@@ -3,9 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+// Removidos imports de Tabs não utilizados
 import DashboardChart from "@/components/DashboardChart"
 import { dashboard as dashboardApi, billing as billingApi, crm } from "@/lib/api"
+import type { Lead } from "@/types/api"
 import { toast } from "@/components/ui/sonner"
 import { 
   Users, 
@@ -22,29 +23,66 @@ import {
   Phone
 } from "lucide-react"
 
+type ProximoAgendamento = { id: string; titulo: string; data_inicio: string; cliente?: string }
+type LeadsPorOrigemItem = { plataforma: string; count: number; percentage: number }
+type DashboardStatsResp = {
+  periodo: string
+  leads_iniciados: number
+  consultorias_agendadas: number
+  agendamentos_hoje: number
+  agendamentos_amanha: number
+  novos_clientes: number
+  taxa_conversao: number
+  leads_anteriores: number
+  consultorias_anteriores: number
+}
+
 export default function Dashboard() {
   const [periodo, setPeriodo] = useState("semana")
   const [daysReceivables, setDaysReceivables] = useState<7 | 30>(7)
-  const [stats, setStats] = useState({
+  const [stats, setStats] = useState<DashboardStatsResp>({
+    periodo: 'semana',
     leads_iniciados: 0,
     consultorias_agendadas: 0,
+    agendamentos_hoje: 0,
+    agendamentos_amanha: 0,
+    novos_clientes: 0,
     taxa_conversao: 0,
     leads_anteriores: 0,
     consultorias_anteriores: 0,
   })
-  const [proximos, setProximos] = useState<Array<{ id: string; titulo: string; data_inicio: string; cliente?: string }>>([])
+  const [proximos, setProximos] = useState<ProximoAgendamento[]>([])
   const [showAll, setShowAll] = useState(false)
   const [recebiveis, setRecebiveis] = useState<{ open: { count: number; total: number }, paid: { count: number; total: number } } | null>(null)
-  const [leadsPorOrigem, setLeadsPorOrigem] = useState<Array<{ plataforma: string; count: number; percentage: number }>>([])
+  const [leadsPorOrigem, setLeadsPorOrigem] = useState<LeadsPorOrigemItem[]>([])
   const [filtroOrigem, setFiltroOrigem] = useState<string>("todos")
-  const [leadsFiltrados, setLeadsFiltrados] = useState<any[]>([])
+  const [leadsFiltrados, setLeadsFiltrados] = useState<Lead[]>([])
+
+  const getApiBase = (): string => {
+    try {
+      const meta = import.meta as unknown as { env?: { VITE_API_URL?: string } }
+      return meta?.env?.VITE_API_URL || 'http://localhost:3001/api'
+    } catch {
+      return 'http://localhost:3001/api'
+    }
+  }
+
+  const getLeadsFromResponse = (res: unknown): Lead[] => {
+    if (res && typeof res === 'object') {
+      const obj = res as { leads?: Lead[]; data?: Lead[] };
+      return obj.leads ?? obj.data ?? [];
+    }
+    return [];
+  }
 
   useEffect(() => {
     const load = async () => {
       try {
-        const s = await dashboardApi.stats(periodo)
-        setStats(s as any)
-      } catch {}
+        const s = await dashboardApi.stats(periodo) as unknown as DashboardStatsResp
+        setStats(s)
+      } catch {
+        // noop
+      }
     }
     load()
   }, [periodo])
@@ -52,8 +90,16 @@ export default function Dashboard() {
   useEffect(() => {
     const loadProximos = async () => {
       try {
-        const list = await (showAll ? fetch(((import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api') + '/dashboard/proximos-agendamentos?all=true', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } }).then(r => r.json()) : dashboardApi.proximosAgendamentos(5))
-        setProximos(list as any)
+        const base = getApiBase()
+        if (showAll) {
+          const raw = await fetch(`${base}/dashboard/proximos-agendamentos?all=true`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } }).then(r => r.json() as Promise<Array<{ id: number | string; titulo: string; data_inicio: string; cliente?: string }>>)
+          const list = raw.map(r => ({ id: String(r.id), titulo: r.titulo, data_inicio: r.data_inicio, cliente: r.cliente }))
+          setProximos(list)
+        } else {
+          const raw = await dashboardApi.proximosAgendamentos(5) as Array<{ id: number | string; titulo: string; data_inicio: string; cliente?: string }>
+          const list = raw.map(r => ({ id: String(r.id), titulo: r.titulo, data_inicio: r.data_inicio, cliente: r.cliente }))
+          setProximos(list)
+        }
       } catch {
         setProximos([])
       }
@@ -68,8 +114,8 @@ export default function Dashboard() {
     const loadRecebiveis = async () => {
       try {
         const summary = await billingApi.getSummary(30)
-        const open = summary.data.find((d: any) => d.status === 'open') || { count: 0, total: 0 }
-        const paid = summary.data.find((d: any) => d.status === 'paid') || { count: 0, total: 0 }
+        const open = (summary.data as Array<{ status: string; count: number; total: number }>).find(d => d.status === 'open') || { count: 0, total: 0 }
+        const paid = (summary.data as Array<{ status: string; count: number; total: number }>).find(d => d.status === 'paid') || { count: 0, total: 0 }
         setRecebiveis({ open, paid })
       } catch {
         setRecebiveis({ open: { count: 0, total: 0 }, paid: { count: 0, total: 0 } })
@@ -82,25 +128,31 @@ export default function Dashboard() {
     const loadLeadsPorOrigem = async () => {
       try {
         const response = await crm.leads.list({ limit: 1000 })
-        const leads = response.data || []
+        const leads: Lead[] = getLeadsFromResponse(response)
         
         // Calcular leads por plataforma
         const plataformas = ['whatsapp', 'instagram', 'site']
         const leadsPorPlataforma = plataformas.map(plataforma => {
-          const count = leads.filter((lead: any) => lead.plataforma === plataforma).length
+          const count = leads.filter((lead: Lead) => lead.plataforma === plataforma).length
           const percentage = leads.length > 0 ? (count / leads.length) * 100 : 0
           return { plataforma, count, percentage }
         })
         
         setLeadsPorOrigem(leadsPorPlataforma)
         setLeadsFiltrados(leads)
-      } catch (error) {
-        console.error('Erro ao carregar leads por origem:', error)
+      } catch {
         setLeadsPorOrigem([])
         setLeadsFiltrados([])
       }
     }
     loadLeadsPorOrigem()
+    const reloadAll = () => { loadLeadsPorOrigem(); }
+    window.addEventListener('crm:updated', reloadAll)
+    window.addEventListener('clientes:updated', reloadAll)
+    return () => {
+      window.removeEventListener('crm:updated', reloadAll)
+      window.removeEventListener('clientes:updated', reloadAll)
+    }
   }, [])
 
   useEffect(() => {
@@ -110,9 +162,8 @@ export default function Dashboard() {
           limit: 1000,
           plataforma: filtroOrigem !== 'todos' ? filtroOrigem : undefined
         })
-        setLeadsFiltrados(response.data || [])
-      } catch (error) {
-        console.error('Erro ao filtrar leads:', error)
+        setLeadsFiltrados(getLeadsFromResponse(response))
+      } catch {
         setLeadsFiltrados([])
       }
     }
@@ -120,14 +171,14 @@ export default function Dashboard() {
   }, [filtroOrigem])
 
   const exportarPDF = () => {
-    const base = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api'
+    const base = getApiBase()
     const url = `${base}/dashboard/relatorio.pdf?periodo=${periodo}`
     window.open(url, '_blank')
   }
 
   const enviarMensagemWhatsApp = async () => {
     try {
-      const response = await fetch(`${(import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api'}/whatsapp/send`, {
+      const response = await fetch(`${getApiBase()}/whatsapp/send`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -144,8 +195,7 @@ export default function Dashboard() {
       } else {
         throw new Error('Erro ao enviar mensagem')
       }
-    } catch (error) {
-      console.error('Erro ao enviar mensagem WhatsApp:', error)
+    } catch {
       toast.error('Erro ao enviar mensagem. Verifique se o WhatsApp está conectado.')
     }
   }
@@ -456,7 +506,7 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {leadsFiltrados.slice(0, 6).map((lead: any) => (
+              {leadsFiltrados.slice(0, 6).map((lead: Lead) => (
                 <div key={lead.id} className="p-4 border rounded-lg hover:shadow-md transition-shadow">
                   <div className="flex items-start justify-between mb-2">
                     <h4 className="font-medium text-sm text-foreground line-clamp-1">{lead.nome}</h4>

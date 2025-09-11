@@ -6,24 +6,28 @@ async function createSeedData() {
     console.log('🌱 Iniciando seed do banco de dados...');
 
     // Verificar se já existe usuário admin
-    const existingAdmin = await query('SELECT id FROM users WHERE email = ?', ['dominus@gmail.com']);
+    const existingAdmin = await query('SELECT id FROM users WHERE email = ?', ['admin@juriplus.com']);
     
+    let adminId;
     if (existingAdmin.rows.length > 0) {
-      console.log('✅ Usuário admin já existe, pulando criação...');
-      return;
+      console.log('ℹ️ Usuário admin já existe, atualizando senha e status...');
+      const updatedHash = await bcrypt.hash('admin123', 10);
+      await query('UPDATE users SET password_hash = ?, active = ?, updated_at = datetime(\'now\') WHERE email = ?', [updatedHash, 1, 'admin@juriplus.com']);
+      adminId = existingAdmin.rows[0].id;
+      console.log('✅ Usuário admin atualizado.');
+    } else {
+      // Hash da senha
+      const passwordHash = await bcrypt.hash('admin123', 10);
+
+      // Criar usuário admin
+      const adminResult = await query(`
+        INSERT INTO users (name, email, password_hash, role, created_at, updated_at)
+        VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+      `, ['Admin JuriPlus', 'admin@juriplus.com', passwordHash, 'admin']);
+      
+      adminId = adminResult.lastID;
+      console.log('✅ Usuário admin criado com ID:', adminId);
     }
-
-    // Hash da senha
-    const passwordHash = await bcrypt.hash('Dominus123', 10);
-
-    // Criar usuário admin
-    const adminResult = await query(`
-      INSERT INTO users (name, email, password_hash, role, created_at, updated_at)
-      VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
-    `, ['Admin Dominus', 'dominus@gmail.com', passwordHash, 'admin']);
-
-    const adminId = adminResult.lastID;
-    console.log('✅ Usuário admin criado com ID:', adminId);
 
     // Criar alguns clientes de exemplo
     const clientes = [
@@ -84,7 +88,7 @@ async function createSeedData() {
         email: 'ana@exemplo.com',
         assunto: 'Processo trabalhista',
         plataforma: 'instagram',
-        status: 'em_contato',
+        status: 'contato',
         observacoes: 'Funcionária demitida sem justa causa',
         descricao: 'Foi demitida após 5 anos de trabalho, quer saber sobre direitos trabalhistas e possibilidade de ação',
         origem: 'Instagram',
@@ -97,7 +101,7 @@ async function createSeedData() {
         email: 'roberto@exemplo.com',
         assunto: 'Contrato de locação',
         plataforma: 'site',
-        status: 'consultoria_marcada',
+        status: 'agendado',
         observacoes: 'Problemas com locador',
         descricao: 'Locador não está cumprindo obrigações de manutenção, quer saber sobre direitos do locatário',
         origem: 'Site',
@@ -106,6 +110,8 @@ async function createSeedData() {
     ];
 
     for (const lead of leads) {
+      const exists = await query('SELECT id FROM leads WHERE id = ?', [lead.id]);
+      if (exists.rows.length > 0) continue;
       await query(`
         INSERT INTO leads (id, nome, telefone, email, assunto, plataforma, status, observacoes, descricao, origem, data_entrada, created_by, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), ?, datetime('now'), datetime('now'))
@@ -154,8 +160,8 @@ async function createSeedData() {
     console.log('✅ Agendamentos de exemplo criados');
 
     console.log('🎉 Seed concluído com sucesso!');
-    console.log('📧 Email: dominus@gmail.com');
-    console.log('🔑 Senha: Dominus123');
+    console.log('📧 Email: admin@juriplus.com');
+    console.log('🔑 Senha: admin123');
 
   } catch (error) {
     console.error('❌ Erro durante o seed:', error);

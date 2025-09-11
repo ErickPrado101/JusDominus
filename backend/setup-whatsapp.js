@@ -86,27 +86,25 @@ const queries = [
    ('Informações sobre serviços', 'message_received', '{"keywords": ["serviços", "preços", "valores", "custo"]}', '{"type": "send_message", "message": "Oferecemos consultoria jurídica, elaboração de contratos, processos judiciais e muito mais. Gostaria de agendar uma conversa para detalharmos?"}')`
 ];
 
-async function createTables() {
+function runSql(sql, index) {
   return new Promise((resolve, reject) => {
-    let completed = 0;
-    
-    queries.forEach((sql, index) => {
-      db.run(sql, (err) => {
-        if (err) {
-          console.error(`❌ Erro na query ${index + 1}:`, err.message);
-          reject(err);
-        } else {
-          console.log(`✅ Query ${index + 1} executada com sucesso`);
-          completed++;
-          
-          if (completed === queries.length) {
-            console.log('🎉 Todas as tabelas do WhatsApp foram criadas com sucesso!');
-            resolve();
-          }
-        }
-      });
+    db.run(sql, (err) => {
+      if (err) {
+        console.error(`❌ Erro na query ${index + 1}:`, err.message);
+        return reject(err);
+      }
+      console.log(`✅ Query ${index + 1} executada com sucesso`);
+      resolve();
     });
   });
+}
+
+async function createTables() {
+  // Executar de forma sequencial para garantir que as tabelas existam antes dos índices
+  for (let i = 0; i < queries.length; i++) {
+    await runSql(queries[i], i);
+  }
+  console.log('🎉 Todas as tabelas do WhatsApp foram criadas com sucesso!');
 }
 
 // Executar criação das tabelas

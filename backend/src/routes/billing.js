@@ -12,9 +12,36 @@ async function ensureTable() {
       customer TEXT NOT NULL,
       amount REAL NOT NULL,
       description TEXT,
+      category TEXT,
       status TEXT NOT NULL DEFAULT 'open',
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
       paid_at DATETIME
+    )
+  `, []);
+
+  // Garantir coluna category em bancos já criados (SQLite)
+  try {
+    const info = await query(`PRAGMA table_info(invoices)`, []);
+    const hasCategory = (info.rows || []).some((c) => c.name === 'category');
+    if (!hasCategory) {
+      await query(`ALTER TABLE invoices ADD COLUMN category TEXT`, []);
+    }
+  } catch (e) {
+    // Ignorar se não for SQLite; em Postgres, a criação inicial cobre o schema
+  }
+}
+
+async function ensureTransactionsTable() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS transactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      type TEXT NOT NULL CHECK (type IN ('income','expense')),
+      amount REAL NOT NULL,
+      description TEXT NOT NULL,
+      category TEXT,
+      date DATETIME DEFAULT CURRENT_TIMESTAMP,
+      payment_method TEXT,
+      reference TEXT
     )
   `, []);
 }
@@ -23,6 +50,7 @@ const createSchema = Joi.object({
   customer: Joi.string().min(1).required(),
   amount: Joi.number().positive().required(),
   description: Joi.string().allow('').optional(),
+  category: Joi.string().allow('', null).optional(),
 });
 
 // Listar faturas
@@ -47,8 +75,11 @@ router.post('/invoices', authenticateToken, async (req, res, next) => {
     await ensureTable();
     const { error, value } = createSchema.validate(req.body);
     if (error) return res.status(400).json({ error: 'Dados inválidos', details: error.details.map(d => d.message) });
-    const { customer, amount, description } = value;
-    await query(`INSERT INTO invoices (customer, amount, description, status) VALUES (?, ?, ?, 'open')`, [customer, amount, description || '']);
+    const { customer, amount, description, category } = value;
+    await query(
+      `INSERT INTO invoices (customer, amount, description, category, status) VALUES (?, ?, ?, ?, 'open')`,
+      [customer, amount, description || '', category || null]
+    );
     const created = await query(`SELECT * FROM invoices ORDER BY id DESC LIMIT 1`, []);
     res.status(201).json({ invoice: created.rows[0] });
   } catch (err) { next(err); }
@@ -93,5 +124,55 @@ router.get('/summary', authenticateToken, async (req, res, next) => {
 });
 
 module.exports = router;
+ 
+// =====================
+// Transações
+// =====================
+router.get('/transactions', authenticateToken, async (req, res, next) => {
+  try {
+    await ensureTransactionsTable();
+    const { page = 1, limit = 100, type, search = '' } = req.query;
+    const offset = (page - 1) * limit;
+    let base = `SELECT * FROM transactions WHERE 1=1`;
+    const params = [];
+    if (type && type !== 'all') { base += ` AND type = ?`; params.push(type); }
+    if (search) { base += ` AND (description LIKE ? OR category LIKE ? OR reference LIKE ?)`; params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
+    const rowsRes = await query(`${base} ORDER BY date DESC LIMIT ? OFFSET ?`, [...params, limit, offset]);
+    const countRes = await query(`SELECT COUNT(*) as total FROM transactions WHERE 1=1 ${type && type !== 'all' ? ' AND type = ?' : ''} ${search ? ' AND (description LIKE ? OR category LIKE ? OR reference LIKE ?)' : ''}`, params);
+    res.json({ transactions: rowsRes.rows, pagination: { total: countRes.rows[0].total, page: Number(page), limit: Number(limit) } });
+  } catch (err) { next(err); }
+});
+
+router.post('/transactions', authenticateToken, async (req, res, next) => {
+  try {
+    await ensureTransactionsTable();
+    const schema = Joi.object({
+      type: Joi.string().valid('income','expense').required(),
+      amount: Joi.number().positive().required(),
+      description: Joi.string().min(1).required(),
+      category: Joi.string().allow('', null).optional(),
+      date: Joi.date().iso().optional(),
+      payment_method: Joi.string().allow('', null).optional(),
+      reference: Joi.string().allow('', null).optional(),
+    });
+    const { error, value } = schema.validate(req.body);
+    if (error) return res.status(400).json({ error: 'Dados inválidos', details: error.details.map(d => d.message) });
+    const { type, amount, description, category, date, payment_method, reference } = value;
+    await query(`INSERT INTO transactions (type, amount, description, category, date, payment_method, reference) VALUES (?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?, ?)`, [type, amount, description, category || null, date || null, payment_method || null, reference || null]);
+    const created = await query(`SELECT * FROM transactions ORDER BY id DESC LIMIT 1`, []);
+    res.status(201).json({ transaction: created.rows[0] });
+  } catch (err) { next(err); }
+});
+
+router.delete('/transactions/:id', authenticateToken, async (req, res, next) => {
+  try {
+    await ensureTransactionsTable();
+    const { id } = req.params;
+    const found = await query(`SELECT id FROM transactions WHERE id = ?`, [id]);
+    if (found.rows.length === 0) return res.status(404).json({ error: 'Transação não encontrada' });
+    await query(`DELETE FROM transactions WHERE id = ?`, [id]);
+    res.json({ message: 'Transação excluída' });
+  } catch (err) { next(err); }
+});
 
 
