@@ -423,4 +423,231 @@ router.get('/proximos/list', authenticateToken, async (req, res, next) => {
   }
 });
 
+// Buscar horários livres em um período
+router.get('/horarios-livres', authenticateToken, async (req, res, next) => {
+  try {
+    const { data_inicio, data_fim, duracao = 60, advogado_id } = req.query;
+
+    if (!data_inicio || !data_fim) {
+      return res.status(400).json({ 
+        error: 'Parâmetros data_inicio e data_fim são obrigatórios' 
+      });
+    }
+
+    const inicio = new Date(data_inicio);
+    const fim = new Date(data_fim);
+    const duracaoMinutos = parseInt(duracao);
+
+    // Gerar slots de horários livres
+    const horariosLivres = [];
+    const slotAtual = new Date(inicio);
+
+    while (slotAtual < fim) {
+      const slotFim = new Date(slotAtual.getTime() + duracaoMinutos * 60000);
+      
+      if (slotFim <= fim) {
+        // Verificar se há conflito com agendamentos existentes
+        const conflitoResult = await query(`
+          SELECT id FROM agenda 
+          WHERE (? < data_fim AND ? > data_inicio)
+          AND status != 'cancelado'
+          ${advogado_id ? 'AND advogado_id = ?' : ''}
+        `, advogado_id ? [slotAtual.toISOString(), slotFim.toISOString(), advogado_id] : [slotAtual.toISOString(), slotFim.toISOString()]);
+
+        if (conflitoResult.rows.length === 0) {
+          horariosLivres.push({
+            inicio: slotAtual.toISOString(),
+            fim: slotFim.toISOString(),
+            disponivel: true
+          });
+        }
+      }
+
+      // Avançar para o próximo slot (intervalos de 30 minutos)
+      slotAtual.setMinutes(slotAtual.getMinutes() + 30);
+    }
+
+    res.json({ 
+      horarios_livres: horariosLivres,
+      total: horariosLivres.length,
+      periodo: {
+        inicio: data_inicio,
+        fim: data_fim
+      }
+    });
+
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Endpoint para n8n - receber instruções de agendamento
+router.post('/n8n-webhook', async (req, res, next) => {
+  try {
+    const { 
+      action, // 'agendar', 'reagendar', 'cancelar'
+      agendamento_id,
+      titulo,
+      descricao,
+      data_inicio,
+      data_fim,
+      tipo = 'consultoria',
+      cliente_id,
+      advogado_id,
+      local,
+      observacoes,
+      status = 'agendado'
+    } = req.body;
+
+    let resultado;
+
+    switch (action) {
+      case 'agendar':
+        // Validar dados obrigatórios
+        if (!titulo || !data_inicio || !data_fim) {
+          return res.status(400).json({ 
+            error: 'Dados obrigatórios: titulo, data_inicio, data_fim' 
+          });
+        }
+
+        // Verificar conflitos
+        if (advogado_id) {
+          const conflictResult = await query(`
+            SELECT id FROM agenda 
+            WHERE advogado_id = ? 
+            AND status != 'cancelado'
+            AND (
+              (data_inicio < ? AND data_fim > ?) OR
+              (data_inicio < ? AND data_fim > ?) OR
+              (data_inicio >= ? AND data_fim <= ?)
+            )
+          `, [advogado_id, data_inicio, data_inicio, data_fim, data_fim, data_inicio, data_fim]);
+
+          if (conflictResult.rows.length > 0) {
+            return res.status(400).json({ 
+              error: 'Conflito de horário detectado' 
+            });
+          }
+        }
+
+        const insertResult = await query(`
+          INSERT INTO agenda (
+            titulo, descricao, data_inicio, data_fim, tipo, cliente_id, 
+            advogado_id, local, observacoes, status, created_by
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [
+          titulo, descricao, data_inicio, data_fim, tipo, cliente_id,
+          advogado_id, local, observacoes, status, 1 // Usuário padrão para webhook
+        ]);
+
+        resultado = {
+          action: 'agendado',
+          agendamento_id: insertResult.lastID,
+          status: 'success',
+          message: 'Agendamento criado com sucesso'
+        };
+        break;
+
+      case 'reagendar':
+        if (!agendamento_id || !data_inicio || !data_fim) {
+          return res.status(400).json({ 
+            error: 'Dados obrigatórios: agendamento_id, data_inicio, data_fim' 
+          });
+        }
+
+        // Verificar se agendamento existe
+        const existsResult = await query('SELECT id FROM agenda WHERE id = ?', [agendamento_id]);
+        if (existsResult.rows.length === 0) {
+          return res.status(404).json({ error: 'Agendamento não encontrado' });
+        }
+
+        // Verificar conflitos (excluindo o próprio agendamento)
+        if (advogado_id) {
+          const conflictResult = await query(`
+            SELECT id FROM agenda 
+            WHERE advogado_id = ? 
+            AND id != ?
+            AND status != 'cancelado'
+            AND (
+              (data_inicio < ? AND data_fim > ?) OR
+              (data_inicio < ? AND data_fim > ?) OR
+              (data_inicio >= ? AND data_fim <= ?)
+            )
+          `, [advogado_id, agendamento_id, data_inicio, data_inicio, data_fim, data_fim, data_inicio, data_fim]);
+
+          if (conflictResult.rows.length > 0) {
+            return res.status(400).json({ 
+              error: 'Conflito de horário detectado' 
+            });
+          }
+        }
+
+        await query(`
+          UPDATE agenda 
+          SET titulo = COALESCE(?, titulo),
+              descricao = COALESCE(?, descricao),
+              data_inicio = ?,
+              data_fim = ?,
+              tipo = COALESCE(?, tipo),
+              cliente_id = COALESCE(?, cliente_id),
+              advogado_id = COALESCE(?, advogado_id),
+              local = COALESCE(?, local),
+              observacoes = COALESCE(?, observacoes),
+              status = COALESCE(?, status),
+              updated_at = datetime('now')
+          WHERE id = ?
+        `, [
+          titulo, descricao, data_inicio, data_fim, tipo, cliente_id,
+          advogado_id, local, observacoes, status, agendamento_id
+        ]);
+
+        resultado = {
+          action: 'reagendado',
+          agendamento_id: agendamento_id,
+          status: 'success',
+          message: 'Agendamento reagendado com sucesso'
+        };
+        break;
+
+      case 'cancelar':
+        if (!agendamento_id) {
+          return res.status(400).json({ 
+            error: 'Dados obrigatórios: agendamento_id' 
+          });
+        }
+
+        // Verificar se agendamento existe
+        const existsResult2 = await query('SELECT id FROM agenda WHERE id = ?', [agendamento_id]);
+        if (existsResult2.rows.length === 0) {
+          return res.status(404).json({ error: 'Agendamento não encontrado' });
+        }
+
+        await query(`
+          UPDATE agenda 
+          SET status = 'cancelado',
+              updated_at = datetime('now')
+          WHERE id = ?
+        `, [agendamento_id]);
+
+        resultado = {
+          action: 'cancelado',
+          agendamento_id: agendamento_id,
+          status: 'success',
+          message: 'Agendamento cancelado com sucesso'
+        };
+        break;
+
+      default:
+        return res.status(400).json({ 
+          error: 'Ação inválida. Use: agendar, reagendar ou cancelar' 
+        });
+    }
+
+    res.json(resultado);
+
+  } catch (error) {
+    next(error);
+  }
+});
+
 module.exports = router;

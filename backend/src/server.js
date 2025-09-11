@@ -21,6 +21,7 @@ const configuracoesRoutes = require('./routes/configuracoes');
 const billingRoutes = require('./routes/billing');
 const perfilRoutes = require('./routes/perfil');
 const advogadosRoutes = require('./routes/advogados');
+const whatsappRoutes = require('./routes/whatsapp');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -88,6 +89,7 @@ app.use('/api/configuracoes', configuracoesRoutes);
 app.use('/api/perfil', perfilRoutes);
 app.use('/api/advogados', advogadosRoutes);
 app.use('/api/billing', billingRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 // Rota 404 (após todas as rotas)
 app.use((req, res) => {

@@ -350,6 +350,59 @@ export const agenda = {
     const endpoint = `/agenda/proximos/list${limit ? `?limit=${limit}` : ''}`;
     return api.get<Agendamento[]>(endpoint);
   },
+
+  // Novos endpoints para horários livres e integração n8n
+  horariosLivres: async (params: {
+    data_inicio: string;
+    data_fim: string;
+    duracao?: number;
+    advogado_id?: string;
+  }): Promise<{
+    horarios_livres: Array<{
+      inicio: string;
+      fim: string;
+      disponivel: boolean;
+    }>;
+    total: number;
+    periodo: {
+      inicio: string;
+      fim: string;
+    };
+  }> => {
+    const searchParams = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) {
+        searchParams.append(key, value.toString());
+      }
+    });
+
+    const queryString = searchParams.toString();
+    const endpoint = `/agenda/horarios-livres?${queryString}`;
+    
+    return api.get(endpoint);
+  },
+
+  n8nWebhook: async (data: {
+    action: 'agendar' | 'reagendar' | 'cancelar';
+    agendamento_id?: string;
+    titulo?: string;
+    descricao?: string;
+    data_inicio?: string;
+    data_fim?: string;
+    tipo?: string;
+    cliente_id?: string;
+    advogado_id?: string;
+    local?: string;
+    observacoes?: string;
+    status?: string;
+  }): Promise<{
+    action: string;
+    agendamento_id: string;
+    status: string;
+    message: string;
+  }> => {
+    return api.post('/agenda/n8n-webhook', data);
+  },
 };
 
 // Dashboard
@@ -523,6 +576,108 @@ export const billing = {
 
   getSummary: async (days: number = 7): Promise<{ data: any[] }> => {
     return api.get<{ data: any[] }>(`/billing/summary?days=${days}`);
+  }
+};
+
+// WhatsApp
+export const whatsapp = {
+  // Enviar mensagem
+  sendMessage: async (data: {
+    contact_phone: string;
+    message: string;
+    message_type?: string;
+    contact_name?: string;
+  }): Promise<{
+    success: boolean;
+    message_id: string;
+    status: string;
+    n8n_response: string;
+  }> => {
+    return api.post('/whatsapp/send', data);
+  },
+
+  // Listar contatos
+  getContacts: async (params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<{ contacts: any[] }> => {
+    const searchParams = new URLSearchParams();
+    
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          searchParams.append(key, value.toString());
+        }
+      });
+    }
+
+    const queryString = searchParams.toString();
+    const endpoint = `/whatsapp/contacts${queryString ? `?${queryString}` : ''}`;
+    
+    return api.get(endpoint);
+  },
+
+  // Listar mensagens de um contato
+  getContactMessages: async (contactId: string, params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<{ messages: any[] }> => {
+    const searchParams = new URLSearchParams();
+    
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          searchParams.append(key, value.toString());
+        }
+      });
+    }
+
+    const queryString = searchParams.toString();
+    const endpoint = `/whatsapp/contacts/${contactId}/messages${queryString ? `?${queryString}` : ''}`;
+    
+    return api.get(endpoint);
+  },
+
+  // Estatísticas
+  getStats: async (period?: string): Promise<{
+    total_contacts: number;
+    total_messages: number;
+    messages_by_direction: Record<string, number>;
+    active_contacts: any[];
+  }> => {
+    const endpoint = `/whatsapp/stats${period ? `?period=${period}` : ''}`;
+    return api.get(endpoint);
+  },
+
+  // Status da conexão
+  getStatus: async (): Promise<{
+    connected: boolean;
+    last_sync: string;
+    webhook_url: string;
+    platform: string;
+    features: string[];
+  }> => {
+    return api.get('/whatsapp/status');
+  },
+
+  // Webhook para receber mensagens (usado internamente)
+  webhook: async (data: {
+    contact_id?: string;
+    contact_name?: string;
+    contact_phone: string;
+    message: string;
+    message_type?: string;
+    timestamp?: string;
+    platform?: string;
+    direction?: string;
+    status?: string;
+  }): Promise<{
+    success: boolean;
+    message_id: string;
+    contact_id: string;
+    status: string;
+  }> => {
+    return api.post('/whatsapp/webhook', data);
   }
 };
 

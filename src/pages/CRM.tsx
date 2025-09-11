@@ -15,11 +15,18 @@ import {
   Edit,
   Trash2,
   BarChart3,
-  Users
+  Users,
+  Send,
+  ExternalLink,
+  FileText
 } from "lucide-react"
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
-import { crm } from "@/lib/api"
+import { crm, agenda } from "@/lib/api"
 import { toast } from "@/components/ui/sonner"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
 interface Lead {
   id: string
@@ -107,6 +114,15 @@ export default function CRM() {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null)
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [isNovoLeadOpen, setIsNovoLeadOpen] = useState(false)
+  const [isEditLeadOpen, setIsEditLeadOpen] = useState(false)
+  const [isAgendarOpen, setIsAgendarOpen] = useState(false)
+  const [editForm, setEditForm] = useState<Lead | null>(null)
+  const [agendamentoForm, setAgendamentoForm] = useState({
+    titulo: '',
+    data_inicio: '',
+    data_fim: '',
+    observacoes: ''
+  })
 
   const openLeadDetail = (lead: Lead) => {
     setSelectedLead(lead)
@@ -177,6 +193,126 @@ export default function CRM() {
     } catch (error) {
       console.error('Erro ao excluir lead:', error)
       toast.error('Erro ao excluir lead')
+    }
+  }
+
+  const openEditLead = (lead: Lead) => {
+    setEditForm(lead)
+    setIsEditLeadOpen(true)
+    setIsDialogOpen(false)
+  }
+
+  const handleEditLead = async () => {
+    if (!editForm) return
+    
+    try {
+      // Validar campos obrigatórios
+      if (!editForm.nome.trim()) {
+        toast.error('Nome é obrigatório')
+        return
+      }
+      if (!editForm.telefone.trim()) {
+        toast.error('Telefone é obrigatório')
+        return
+      }
+      if (!editForm.assunto.trim()) {
+        toast.error('Assunto é obrigatório')
+        return
+      }
+      
+      const updateData = {
+        nome: editForm.nome.trim(),
+        telefone: editForm.telefone.trim(),
+        assunto: editForm.assunto.trim(),
+        plataforma: editForm.plataforma,
+        descricao: editForm.descricao?.trim() || '',
+        observacoes: editForm.observacoes?.trim() || ''
+      }
+      
+      const response = await crm.leads.update(editForm.id, updateData)
+      
+      if (response.success) {
+        setLeads(leads.map(lead => 
+          lead.id === editForm.id ? { ...lead, ...updateData } : lead
+        ))
+        
+        setIsEditLeadOpen(false)
+        setEditForm(null)
+        toast.success('Lead atualizado com sucesso!')
+      } else {
+        toast.error('Erro ao atualizar lead')
+      }
+    } catch (error) {
+      console.error('Erro ao atualizar lead:', error)
+      toast.error('Erro ao atualizar lead')
+    }
+  }
+
+  const openAgendarConsulta = (lead: Lead) => {
+    setSelectedLead(lead)
+    setAgendamentoForm({
+      titulo: `Consultoria - ${lead.nome}`,
+      data_inicio: '',
+      data_fim: '',
+      observacoes: lead.descricao || ''
+    })
+    setIsAgendarOpen(true)
+    setIsDialogOpen(false)
+  }
+
+  const handleAgendarConsulta = async () => {
+    if (!selectedLead) return
+    
+    try {
+      const dataInicio = new Date(agendamentoForm.data_inicio)
+      const dataFim = new Date(agendamentoForm.data_fim)
+      
+      // Validar se as datas foram preenchidas
+      if (!agendamentoForm.data_inicio || !agendamentoForm.data_fim) {
+        toast.error('Por favor, preencha as datas de início e fim')
+        return
+      }
+      
+      // Validar se a data de fim é posterior à data de início
+      if (dataFim <= dataInicio) {
+        toast.error('A data de fim deve ser posterior à data de início')
+        return
+      }
+      
+      const agendamentoData = {
+        titulo: agendamentoForm.titulo || `Consultoria - ${selectedLead.nome}`,
+        descricao: agendamentoForm.observacoes || selectedLead.descricao || '',
+        data_inicio: dataInicio.toISOString(),
+        data_fim: dataFim.toISOString(),
+        tipo: 'consultoria' as const,
+        observacoes: agendamentoForm.observacoes || '',
+        status: 'agendado' as const
+      }
+      
+      const response = await agenda.create(agendamentoData)
+      
+      if (response.success) {
+        // Atualizar status do lead para agendado
+        await crm.leads.update(selectedLead.id, { status: 'agendado' })
+        
+        setLeads(leads.map(lead => 
+          lead.id === selectedLead.id ? { ...lead, status: 'agendado' } : lead
+        ))
+        
+        setIsAgendarOpen(false)
+        setAgendamentoForm({
+          titulo: '',
+          data_inicio: '',
+          data_fim: '',
+          observacoes: ''
+        })
+        toast.success('Consulta agendada com sucesso!')
+      } else {
+        toast.error('Erro ao agendar consulta')
+      }
+    } catch (error) {
+      console.error('Erro ao agendar consulta:', error)
+      toast.error('Erro ao agendar consulta')
     }
   }
 
@@ -508,25 +644,105 @@ export default function CRM() {
                   </div>
                 </div>
                 
-                <div className="flex space-x-2">
-                  <Button variant="outline" className="flex-1">
-                    <Edit className="h-4 w-4 mr-2" />
-                    Editar
-                  </Button>
-                  <Button className="flex-1 bg-gradient-primary">
-                    <CalendarIcon className="h-4 w-4 mr-2" />
-                    Agendar Consultoria
-                  </Button>
-                  <Button 
-                    variant="destructive" 
-                    onClick={() => {
-                      deleteLead(selectedLead.id)
-                      setIsDialogOpen(false)
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4 mr-2" />
-                    Excluir
-                  </Button>
+                <div className="space-y-3">
+                  {/* Botões principais */}
+                  <div className="flex space-x-2">
+                    <Button 
+                      variant="outline" 
+                      className="flex-1"
+                      onClick={() => openEditLead(selectedLead)}
+                    >
+                      <Edit className="h-4 w-4 mr-2" />
+                      Editar
+                    </Button>
+                    <Button 
+                      className="flex-1 bg-gradient-primary"
+                      onClick={() => openAgendarConsulta(selectedLead)}
+                    >
+                      <CalendarIcon className="h-4 w-4 mr-2" />
+                      Agendar Consultoria
+                    </Button>
+                    <Button 
+                      variant="destructive" 
+                      onClick={() => {
+                        deleteLead(selectedLead.id)
+                        setIsDialogOpen(false)
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Excluir
+                    </Button>
+                  </div>
+                  
+                  {/* Botões de integração */}
+                  <div className="flex space-x-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        // Abrir WhatsApp Web com o número do lead
+                        const phoneNumber = selectedLead.telefone.replace(/\D/g, '')
+                        window.open(`https://web.whatsapp.com/send?phone=55${phoneNumber}`, '_blank')
+                      }}
+                    >
+                      <MessageCircle className="h-4 w-4 mr-2" />
+                      WhatsApp Web
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        // Enviar dados do lead para n8n
+                        const n8nData = {
+                          lead_id: selectedLead.id,
+                          nome: selectedLead.nome,
+                          telefone: selectedLead.telefone,
+                          assunto: selectedLead.assunto,
+                          plataforma: selectedLead.plataforma,
+                          descricao: selectedLead.descricao,
+                          status: selectedLead.status,
+                          data_entrada: selectedLead.dataEntrada
+                        }
+                        
+                        // Simular envio para n8n (implementar webhook real)
+                        console.log('Enviando dados para n8n:', n8nData)
+                        toast.success('Dados enviados para n8n')
+                      }}
+                    >
+                      <Send className="h-4 w-4 mr-2" />
+                      Enviar para n8n
+                    </Button>
+                  </div>
+                  
+                  {/* Botão de documentos */}
+                  <div className="flex space-x-2">
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        // Simular visualização de documentos
+                        toast.info('Funcionalidade de documentos em desenvolvimento')
+                      }}
+                    >
+                      <FileText className="h-4 w-4 mr-2" />
+                      Ver Documentos
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        // Simular upload de documentos
+                        toast.info('Funcionalidade de upload em desenvolvimento')
+                      }}
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      Enviar Documento
+                    </Button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -540,6 +756,158 @@ export default function CRM() {
         onOpenChange={setIsNovoLeadOpen}
         onAddLead={addLead}
       />
+
+      {/* Editar Lead Dialog */}
+      <Dialog open={isEditLeadOpen} onOpenChange={setIsEditLeadOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Editar Lead</DialogTitle>
+          </DialogHeader>
+          
+          {editForm && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit-nome">Nome</Label>
+                  <Input
+                    id="edit-nome"
+                    value={editForm.nome}
+                    onChange={(e) => setEditForm({...editForm, nome: e.target.value})}
+                  />
+                </div>
+                
+                <div>
+                  <Label htmlFor="edit-telefone">Telefone</Label>
+                  <Input
+                    id="edit-telefone"
+                    value={editForm.telefone}
+                    onChange={(e) => setEditForm({...editForm, telefone: e.target.value})}
+                  />
+                </div>
+              </div>
+              
+              <div>
+                <Label htmlFor="edit-assunto">Assunto</Label>
+                <Input
+                  id="edit-assunto"
+                  value={editForm.assunto}
+                  onChange={(e) => setEditForm({...editForm, assunto: e.target.value})}
+                />
+              </div>
+              
+              <div>
+                <Label htmlFor="edit-plataforma">Plataforma</Label>
+                <Select 
+                  value={editForm.plataforma} 
+                  onValueChange={(value: 'whatsapp' | 'instagram' | 'site') => 
+                    setEditForm({...editForm, plataforma: value})
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                    <SelectItem value="instagram">Instagram</SelectItem>
+                    <SelectItem value="site">Site</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div>
+                <Label htmlFor="edit-descricao">Descrição</Label>
+                <Textarea
+                  id="edit-descricao"
+                  value={editForm.descricao || ''}
+                  onChange={(e) => setEditForm({...editForm, descricao: e.target.value})}
+                />
+              </div>
+              
+              <div>
+                <Label htmlFor="edit-observacoes">Observações</Label>
+                <Textarea
+                  id="edit-observacoes"
+                  value={editForm.observacoes || ''}
+                  onChange={(e) => setEditForm({...editForm, observacoes: e.target.value})}
+                />
+              </div>
+              
+              <div className="flex space-x-2">
+                <Button variant="outline" onClick={() => setIsEditLeadOpen(false)}>
+                  Cancelar
+                </Button>
+                <Button onClick={handleEditLead} className="bg-gradient-primary">
+                  Salvar Alterações
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Agendar Consulta Dialog */}
+      <Dialog open={isAgendarOpen} onOpenChange={setIsAgendarOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Agendar Consultoria</DialogTitle>
+            {selectedLead && (
+              <p className="text-muted-foreground">Cliente: {selectedLead.nome}</p>
+            )}
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="agendamento-titulo">Título</Label>
+              <Input
+                id="agendamento-titulo"
+                value={agendamentoForm.titulo}
+                onChange={(e) => setAgendamentoForm({...agendamentoForm, titulo: e.target.value})}
+              />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="agendamento-inicio">Data/Hora Início</Label>
+                <Input
+                  id="agendamento-inicio"
+                  type="datetime-local"
+                  value={agendamentoForm.data_inicio}
+                  onChange={(e) => setAgendamentoForm({...agendamentoForm, data_inicio: e.target.value})}
+                />
+              </div>
+              
+              <div>
+                <Label htmlFor="agendamento-fim">Data/Hora Fim</Label>
+                <Input
+                  id="agendamento-fim"
+                  type="datetime-local"
+                  value={agendamentoForm.data_fim}
+                  onChange={(e) => setAgendamentoForm({...agendamentoForm, data_fim: e.target.value})}
+                />
+              </div>
+            </div>
+            
+            <div>
+              <Label htmlFor="agendamento-observacoes">Observações</Label>
+              <Textarea
+                id="agendamento-observacoes"
+                value={agendamentoForm.observacoes}
+                onChange={(e) => setAgendamentoForm({...agendamentoForm, observacoes: e.target.value})}
+              />
+            </div>
+            
+            <div className="flex space-x-2">
+              <Button variant="outline" onClick={() => setIsAgendarOpen(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={handleAgendarConsulta} className="bg-gradient-primary">
+                <CalendarIcon className="h-4 w-4 mr-2" />
+                Agendar Consultoria
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

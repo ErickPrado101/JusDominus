@@ -3,8 +3,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import DashboardChart from "@/components/DashboardChart"
-import { dashboard as dashboardApi, billing as billingApi } from "@/lib/api"
+import { dashboard as dashboardApi, billing as billingApi, crm } from "@/lib/api"
+import { toast } from "@/components/ui/sonner"
 import { 
   Users, 
   Calendar, 
@@ -14,7 +16,10 @@ import {
   BarChart3,
   Target,
   FileDown,
-  Send
+  Send,
+  Instagram,
+  Globe,
+  Phone
 } from "lucide-react"
 
 export default function Dashboard() {
@@ -30,6 +35,9 @@ export default function Dashboard() {
   const [proximos, setProximos] = useState<Array<{ id: string; titulo: string; data_inicio: string; cliente?: string }>>([])
   const [showAll, setShowAll] = useState(false)
   const [recebiveis, setRecebiveis] = useState<{ open: { count: number; total: number }, paid: { count: number; total: number } } | null>(null)
+  const [leadsPorOrigem, setLeadsPorOrigem] = useState<Array<{ plataforma: string; count: number; percentage: number }>>([])
+  const [filtroOrigem, setFiltroOrigem] = useState<string>("todos")
+  const [leadsFiltrados, setLeadsFiltrados] = useState<any[]>([])
 
   useEffect(() => {
     const load = async () => {
@@ -70,6 +78,47 @@ export default function Dashboard() {
     loadRecebiveis()
   }, [])
 
+  useEffect(() => {
+    const loadLeadsPorOrigem = async () => {
+      try {
+        const response = await crm.leads.list({ limit: 1000 })
+        const leads = response.data || []
+        
+        // Calcular leads por plataforma
+        const plataformas = ['whatsapp', 'instagram', 'site']
+        const leadsPorPlataforma = plataformas.map(plataforma => {
+          const count = leads.filter((lead: any) => lead.plataforma === plataforma).length
+          const percentage = leads.length > 0 ? (count / leads.length) * 100 : 0
+          return { plataforma, count, percentage }
+        })
+        
+        setLeadsPorOrigem(leadsPorPlataforma)
+        setLeadsFiltrados(leads)
+      } catch (error) {
+        console.error('Erro ao carregar leads por origem:', error)
+        setLeadsPorOrigem([])
+        setLeadsFiltrados([])
+      }
+    }
+    loadLeadsPorOrigem()
+  }, [])
+
+  useEffect(() => {
+    const filtrarLeads = async () => {
+      try {
+        const response = await crm.leads.list({ 
+          limit: 1000,
+          plataforma: filtroOrigem !== 'todos' ? filtroOrigem : undefined
+        })
+        setLeadsFiltrados(response.data || [])
+      } catch (error) {
+        console.error('Erro ao filtrar leads:', error)
+        setLeadsFiltrados([])
+      }
+    }
+    filtrarLeads()
+  }, [filtroOrigem])
+
   const exportarPDF = () => {
     const base = (import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api'
     const url = `${base}/dashboard/relatorio.pdf?periodo=${periodo}`
@@ -77,11 +126,28 @@ export default function Dashboard() {
   }
 
   const enviarMensagemWhatsApp = async () => {
-    await fetch('/api/whatsapp/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to: '+5500000000000', message: 'Mensagem de teste (simulada)'}),
-    })
+    try {
+      const response = await fetch(`${(import.meta as any).env?.VITE_API_URL || 'http://localhost:3001/api'}/whatsapp/send`, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`
+        },
+        body: JSON.stringify({ 
+          to: '+5511999999999', 
+          message: 'Olá! Esta é uma mensagem de teste do sistema JuriPlus. Como posso ajudá-lo hoje?'
+        }),
+      })
+      
+      if (response.ok) {
+        toast.success('Mensagem enviada com sucesso!')
+      } else {
+        throw new Error('Erro ao enviar mensagem')
+      }
+    } catch (error) {
+      console.error('Erro ao enviar mensagem WhatsApp:', error)
+      toast.error('Erro ao enviar mensagem. Verifique se o WhatsApp está conectado.')
+    }
   }
 
   const calcularVariacao = (atual: number, anterior: number) => {
@@ -89,6 +155,24 @@ export default function Dashboard() {
     return {
       valor: variacao,
       positiva: variacao > 0
+    }
+  }
+
+  const getPlataformaIcon = (plataforma: string) => {
+    switch (plataforma) {
+      case "whatsapp": return <MessageCircle className="h-4 w-4" />
+      case "instagram": return <Instagram className="h-4 w-4" />
+      case "site": return <Globe className="h-4 w-4" />
+      default: return <Phone className="h-4 w-4" />
+    }
+  }
+
+  const getPlataformaColor = (plataforma: string) => {
+    switch (plataforma) {
+      case "whatsapp": return "text-green-600"
+      case "instagram": return "text-pink-600"
+      case "site": return "text-blue-600"
+      default: return "text-gray-600"
     }
   }
 
@@ -115,6 +199,18 @@ export default function Dashboard() {
             <SelectContent>
               <SelectItem value="semana">Esta Semana</SelectItem>
               <SelectItem value="mes">Este Mês</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={filtroOrigem} onValueChange={setFiltroOrigem}>
+            <SelectTrigger className="w-[160px]">
+              <Filter className="h-4 w-4 mr-2" />
+              <SelectValue placeholder="Filtrar" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todas as Origens</SelectItem>
+              <SelectItem value="whatsapp">WhatsApp</SelectItem>
+              <SelectItem value="instagram">Instagram</SelectItem>
+              <SelectItem value="site">Site</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" onClick={exportarPDF}>
@@ -236,6 +332,34 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
+        {/* Leads por Origem */}
+        <Card className="bg-gradient-card shadow-card">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <BarChart3 className="h-5 w-5 text-primary" />
+              <span>Leads por Origem</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              {leadsPorOrigem.map((item) => (
+                <div key={item.plataforma} className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <div className={getPlataformaColor(item.plataforma)}>
+                      {getPlataformaIcon(item.plataforma)}
+                    </div>
+                    <span className="text-sm font-medium capitalize">{item.plataforma}</span>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-sm text-muted-foreground">{item.count} leads</span>
+                    <Badge variant="secondary">{item.percentage.toFixed(1)}%</Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Recebíveis (dados reais de billing) */}
         <Card className="bg-gradient-card shadow-card">
           <CardHeader>
@@ -314,6 +438,47 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Leads Filtrados */}
+      <Card className="bg-gradient-card shadow-card">
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <Users className="h-5 w-5 text-primary" />
+            <span>Leads {filtroOrigem !== 'todos' ? `- ${filtroOrigem.charAt(0).toUpperCase() + filtroOrigem.slice(1)}` : ''}</span>
+            <Badge variant="secondary">{leadsFiltrados.length} leads</Badge>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {leadsFiltrados.length === 0 ? (
+            <div className="text-center py-8">
+              <Users className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
+              <p className="text-muted-foreground">Nenhum lead encontrado</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {leadsFiltrados.slice(0, 6).map((lead: any) => (
+                <div key={lead.id} className="p-4 border rounded-lg hover:shadow-md transition-shadow">
+                  <div className="flex items-start justify-between mb-2">
+                    <h4 className="font-medium text-sm text-foreground line-clamp-1">{lead.nome}</h4>
+                    <div className={getPlataformaColor(lead.plataforma)}>
+                      {getPlataformaIcon(lead.plataforma)}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mb-2">{lead.assunto}</p>
+                  <div className="flex items-center justify-between">
+                    <Badge variant="outline" className="text-xs">
+                      {lead.status}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(lead.data_entrada).toLocaleDateString('pt-BR')}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
