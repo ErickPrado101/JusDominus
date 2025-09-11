@@ -37,7 +37,8 @@ interface AgendamentoN8n {
 export default function Atendimentos() {
   const [agendamentos, setAgendamentos] = useState<AgendamentoN8n[]>([])
   const [loading, setLoading] = useState(false)
-  const [whatsappStatus, setWhatsappStatus] = useState<any>(null)
+  const [whatsappStatus, setWhatsappStatus] = useState<{ connected: boolean; last_sync?: string; webhook_url?: string } | null>(null)
+  const [config, setConfig] = useState<{ webhook_url: string; api_key?: string } | null>(null)
   const [formData, setFormData] = useState({
     action: 'agendar' as 'agendar' | 'reagendar' | 'cancelar',
     agendamento_id: '',
@@ -76,6 +77,7 @@ export default function Atendimentos() {
   useEffect(() => {
     loadAgendamentos()
     loadWhatsAppStatus()
+    loadConfig()
   }, [])
 
   const loadWhatsAppStatus = async () => {
@@ -85,6 +87,15 @@ export default function Atendimentos() {
     } catch (error) {
       console.error('Erro ao carregar status do WhatsApp:', error)
     }
+  }
+
+  const loadConfig = async () => {
+    try {
+      const base = (import.meta as unknown as { env?: { VITE_API_URL?: string } })?.env?.VITE_API_URL || 'http://localhost:3001/api'
+      const res = await fetch(base + '/whatsapp/config', { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } })
+      const data = await res.json()
+      if (data?.webhook_url) setConfig({ webhook_url: data.webhook_url, api_key: data.api_key })
+    } catch {}
   }
 
   const handleN8nAction = async () => {
@@ -159,14 +170,14 @@ export default function Atendimentos() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <WhatsAppEvolutionChat 
-                onMessageSend={(message, contactId) => {
-                  console.log('Enviando mensagem:', message, 'para contato:', contactId)
-                }}
-                onContactSelect={(contact) => {
-                  console.log('Contato selecionado:', contact)
-                }}
-              />
+              <div className="mb-3 text-sm text-muted-foreground">
+                {config?.webhook_url ? (
+                  <span>Webhook configurado: {config.webhook_url}</span>
+                ) : (
+                  <span>Configure o webhook e API key no n8n. Esta tela já usa os endpoints reais do WhatsApp.</span>
+                )}
+              </div>
+              <WhatsAppEvolutionChat />
             </CardContent>
           </Card>
         </TabsContent>

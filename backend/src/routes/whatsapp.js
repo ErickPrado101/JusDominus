@@ -4,6 +4,41 @@ const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
+// Obter configuração ativa do n8n/Evolution
+router.get('/config', authenticateToken, async (req, res, next) => {
+  try {
+    const cfg = await query(`SELECT * FROM n8n_config WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1`, []);
+    if (cfg.rows.length === 0) {
+      // Fallback para variáveis de ambiente, se definidas
+      const envWebhook = process.env.N8N_WEBHOOK_URL || null;
+      const envApiKey = process.env.N8N_API_KEY || null;
+      return res.json({ webhook_url: envWebhook, api_key: envApiKey, platform: 'whatsapp', is_active: envWebhook ? 1 : 0, last_sync: null });
+    }
+    const row = cfg.rows[0];
+    res.json({ webhook_url: row.webhook_url, api_key: row.api_key, platform: row.platform, is_active: row.is_active, last_sync: row.last_sync });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Atualizar configuração do n8n/Evolution
+router.put('/config', authenticateToken, async (req, res, next) => {
+  try {
+    const { webhook_url, api_key, platform = 'whatsapp', is_active = 1 } = req.body || {};
+    if (!webhook_url) {
+      return res.status(400).json({ error: 'webhook_url é obrigatório' });
+    }
+
+    // Desativar configs anteriores e inserir uma nova ativa
+    await query(`UPDATE n8n_config SET is_active = 0, updated_at = datetime('now')`, []);
+    await query(`INSERT INTO n8n_config (webhook_url, api_key, platform, is_active, last_sync, created_at, updated_at) VALUES (?, ?, ?, ?, NULL, datetime('now'), datetime('now'))`, [webhook_url, api_key || null, platform, is_active ? 1 : 0]);
+
+    res.json({ message: 'Configuração atualizada' });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Webhook para receber mensagens do n8n
 router.post('/webhook', async (req, res, next) => {
   try {
@@ -91,7 +126,7 @@ router.post('/webhook', async (req, res, next) => {
   }
 });
 
-// Enviar mensagem via n8n
+// Enviar mensagem via n8n (que integra Evolution)
 router.post('/send', authenticateToken, async (req, res, next) => {
   try {
     const {
@@ -107,7 +142,13 @@ router.post('/send', authenticateToken, async (req, res, next) => {
       });
     }
 
-    // Simular envio para n8n (implementar webhook real)
+    // Carregar configuração ativa
+    const cfg = await query(`SELECT * FROM n8n_config WHERE is_active = 1 ORDER BY updated_at DESC LIMIT 1`, []);
+    if (cfg.rows.length === 0) {
+      return res.status(400).json({ error: 'Configuração n8n/Evolution não definida' });
+    }
+    const { webhook_url, api_key } = cfg.rows[0];
+
     const n8nPayload = {
       action: 'send_message',
       contact_phone,
@@ -119,15 +160,28 @@ router.post('/send', authenticateToken, async (req, res, next) => {
       user_id: req.user.id
     };
 
-    // Aqui você faria a chamada real para o n8n
-    console.log('Enviando para n8n:', n8nPayload);
+    // Enviar para o webhook do n8n
+    const headers = { 'Content-Type': 'application/json' };
+    if (api_key) {
+      headers['Authorization'] = `Bearer ${api_key}`;
+    }
+    const fetchRes = await fetch(webhook_url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(n8nPayload)
+    });
+    const ok = fetchRes.ok;
+    let n8nBody = null;
+    try { n8nBody = await fetchRes.json(); } catch { /* noop */ }
+    if (!ok) {
+      return res.status(502).json({ error: 'Falha ao enviar via n8n', details: n8nBody || (await fetchRes.text()) });
+    }
 
-    // Simular resposta do n8n
     const response = {
       success: true,
-      message_id: Date.now().toString(),
+      message_id: (n8nBody && (n8nBody.message_id || n8nBody.id)) || Date.now().toString(),
       status: 'sent',
-      n8n_response: 'Message queued for delivery'
+      n8n_response: n8nBody || 'Message queued'
     };
 
     // Salvar mensagem como enviada
