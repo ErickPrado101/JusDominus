@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS whatsapp_contacts (
     platform TEXT DEFAULT 'whatsapp',
     last_message TEXT,
     last_message_time DATETIME,
-    is_active BOOLEAN DEFAULT 1,
+    is_active INTEGER DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -19,11 +19,11 @@ CREATE TABLE IF NOT EXISTS whatsapp_messages (
     contact_phone TEXT NOT NULL,
     message TEXT NOT NULL,
     message_type TEXT DEFAULT 'text',
-    direction TEXT NOT NULL, -- 'inbound' ou 'outbound'
-    status TEXT DEFAULT 'received', -- 'received', 'sent', 'delivered', 'read', 'failed'
+    direction TEXT NOT NULL,
+    status TEXT DEFAULT 'received',
     platform TEXT DEFAULT 'whatsapp',
     timestamp DATETIME,
-    metadata TEXT, -- JSON com dados adicionais
+    metadata TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (contact_id) REFERENCES whatsapp_contacts(id)
 );
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS n8n_config (
     webhook_url TEXT NOT NULL,
     api_key TEXT,
     platform TEXT DEFAULT 'whatsapp',
-    is_active BOOLEAN DEFAULT 1,
+    is_active INTEGER DEFAULT 1,
     last_sync DATETIME,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -44,10 +44,10 @@ CREATE TABLE IF NOT EXISTS n8n_config (
 CREATE TABLE IF NOT EXISTS automations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    trigger_type TEXT NOT NULL, -- 'message_received', 'contact_created', 'schedule'
-    trigger_conditions TEXT, -- JSON com condições
-    actions TEXT NOT NULL, -- JSON com ações
-    is_active BOOLEAN DEFAULT 1,
+    trigger_type TEXT NOT NULL,
+    trigger_conditions TEXT,
+    actions TEXT NOT NULL,
+    is_active INTEGER DEFAULT 1,
     n8n_workflow_id TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -69,7 +69,7 @@ VALUES ('https://your-n8n-instance.com/webhook/whatsapp', 'whatsapp');
 
 -- Inserir automações padrão
 INSERT OR IGNORE INTO automations (name, trigger_type, trigger_conditions, actions) VALUES
-('Boas-vindas automática', 'message_received', '{"keywords": ["oi", "olá", "bom dia", "boa tarde", "boa noite"]}', '{"type": "send_message", "message": "Olá! Como posso ajudá-lo(a) hoje? Estou aqui para esclarecer suas dúvidas jurídicas."}'),
-('Agendamento de consulta', 'message_received', '{"keywords": ["agendar", "consulta", "marcar", "horário"]}', '{"type": "send_message", "message": "Perfeito! Vou verificar nossa agenda e retornar com os horários disponíveis."}'),
-('Informações sobre serviços', 'message_received', '{"keywords": ["serviços", "preços", "valores", "custo"]}', '{"type": "send_message", "message": "Oferecemos consultoria jurídica, elaboração de contratos, processos judiciais e muito mais. Gostaria de agendar uma conversa para detalharmos?"}');
+('Boas-vindas automática', 'message_received', '{"keywords": ["oi", "ola", "bom dia", "boa tarde", "boa noite"]}', '{"type": "send_message", "message": "Ola! Como posso ajuda-lo(a) hoje? Estou aqui para esclarecer suas duvidas juridicas."}'),
+('Agendamento de consulta', 'message_received', '{"keywords": ["agendar", "consulta", "marcar", "horario"]}', '{"type": "send_message", "message": "Perfeito! Vou verificar nossa agenda e retornar com os horarios disponiveis."}'),
+('Informações sobre serviços', 'message_received', '{"keywords": ["servicos", "precos", "valores", "custo"]}', '{"type": "send_message", "message": "Oferecemos consultoria juridica, elaboracao de contratos, processos judiciais e muito mais. Gostaria de agendar uma conversa para detalharmos?"}');
 
