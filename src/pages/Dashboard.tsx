@@ -1,23 +1,19 @@
 import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 // Removidos imports de Tabs não utilizados
 import DashboardChart from "@/components/DashboardChart"
 import { dashboard as dashboardApi, billing as billingApi, crm } from "@/lib/api"
 import type { Lead } from "@/types/api"
-import { toast } from "@/components/ui/sonner"
 import { 
   Users, 
   Calendar, 
   TrendingUp, 
   MessageCircle, 
-  Filter,
   BarChart3,
   Target,
   FileDown,
-  Send,
   Instagram,
   Globe,
   Phone
@@ -38,8 +34,7 @@ type DashboardStatsResp = {
 }
 
 export default function Dashboard() {
-  const [periodo, setPeriodo] = useState("semana")
-  const [daysReceivables, setDaysReceivables] = useState<7 | 30>(7)
+  const fixedPeriodo: 'semana' | 'mes' = 'semana'
   const [stats, setStats] = useState<DashboardStatsResp>({
     periodo: 'semana',
     leads_iniciados: 0,
@@ -52,10 +47,8 @@ export default function Dashboard() {
     consultorias_anteriores: 0,
   })
   const [proximos, setProximos] = useState<ProximoAgendamento[]>([])
-  const [showAll, setShowAll] = useState(false)
   const [recebiveis, setRecebiveis] = useState<{ open: { count: number; total: number }, paid: { count: number; total: number } } | null>(null)
   const [leadsPorOrigem, setLeadsPorOrigem] = useState<LeadsPorOrigemItem[]>([])
-  const [filtroOrigem, setFiltroOrigem] = useState<string>("todos")
   const [leadsFiltrados, setLeadsFiltrados] = useState<Lead[]>([])
   const [financeTotals, setFinanceTotals] = useState<{ income: number; expense: number; balance: number }>({ income: 0, expense: 0, balance: 0 })
 
@@ -79,28 +72,22 @@ export default function Dashboard() {
   useEffect(() => {
     const load = async () => {
       try {
-        const s = await dashboardApi.stats(periodo) as unknown as DashboardStatsResp
+        const s = await dashboardApi.stats(fixedPeriodo) as unknown as DashboardStatsResp
         setStats(s)
       } catch {
         // noop
       }
     }
     load()
-  }, [periodo])
+  }, [])
 
   useEffect(() => {
     const loadProximos = async () => {
       try {
         const base = getApiBase()
-        if (showAll) {
-          const raw = await fetch(`${base}/dashboard/proximos-agendamentos?all=true`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } }).then(r => r.json() as Promise<Array<{ id: number | string; titulo: string; data_inicio: string; cliente?: string }>>)
-          const list = raw.map(r => ({ id: String(r.id), titulo: r.titulo, data_inicio: r.data_inicio, cliente: r.cliente }))
-          setProximos(list)
-        } else {
-          const raw = await dashboardApi.proximosAgendamentos(5) as Array<{ id: number | string; titulo: string; data_inicio: string; cliente?: string }>
-          const list = raw.map(r => ({ id: String(r.id), titulo: r.titulo, data_inicio: r.data_inicio, cliente: r.cliente }))
-          setProximos(list)
-        }
+        const raw = await fetch(`${base}/dashboard/proximos-agendamentos?all=true`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } }).then(r => r.json() as Promise<Array<{ id: number | string; titulo: string; data_inicio: string; cliente?: string }>>)
+        const list = raw.map(r => ({ id: String(r.id), titulo: r.titulo, data_inicio: r.data_inicio, cliente: r.cliente }))
+        setProximos(list)
       } catch {
         setProximos([])
       }
@@ -109,7 +96,7 @@ export default function Dashboard() {
     const onAgendaUpdated = () => loadProximos()
     window.addEventListener('agenda:updated', onAgendaUpdated)
     return () => window.removeEventListener('agenda:updated', onAgendaUpdated)
-  }, [showAll])
+  }, [])
 
   useEffect(() => {
     const loadRecebiveis = async () => {
@@ -174,50 +161,23 @@ export default function Dashboard() {
     }
   }, [])
 
-  useEffect(() => {
-    const filtrarLeads = async () => {
-      try {
-        const response = await crm.leads.list({ 
-          limit: 1000,
-          plataforma: filtroOrigem !== 'todos' ? filtroOrigem : undefined
-        })
-        setLeadsFiltrados(getLeadsFromResponse(response))
-      } catch {
-        setLeadsFiltrados([])
-      }
-    }
-    filtrarLeads()
-  }, [filtroOrigem])
+  // Sem filtros de origem: já carregamos todos em loadLeadsPorOrigem
 
-  const exportarPDF = () => {
-    const base = getApiBase()
-    const url = `${base}/dashboard/relatorio.pdf?periodo=${periodo}`
-    window.open(url, '_blank')
-  }
-
-  const enviarMensagemWhatsApp = async () => {
+  const exportarPDF = async () => {
     try {
-      const response = await fetch(`${getApiBase()}/whatsapp/send`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`
-        },
-        body: JSON.stringify({ 
-          contact_phone: '+5511999999999', 
-          message: 'Olá! Esta é uma mensagem de teste do sistema JuriPlus. Como posso ajudá-lo hoje?'
-        }),
-      })
-      
-      if (response.ok) {
-        toast.success('Mensagem enviada com sucesso!')
-      } else {
-        throw new Error('Erro ao enviar mensagem')
-      }
+      const base = getApiBase()
+      const url = `${base}/dashboard/relatorio.pdf?periodo=${fixedPeriodo}`
+      const res = await fetch(url, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } })
+      if (!res.ok) throw new Error('Falha ao gerar PDF')
+      const blob = await res.blob()
+      const fileUrl = URL.createObjectURL(blob)
+      window.open(fileUrl, '_blank')
     } catch {
-      toast.error('Erro ao enviar mensagem. Verifique se o WhatsApp está conectado.')
+      // silencioso
     }
   }
+
+  // Removido botão/ação de WhatsApp no Dashboard
 
   const calcularVariacao = (atual: number, anterior: number) => {
     const variacao = ((atual - anterior) / anterior) * 100
@@ -260,35 +220,9 @@ export default function Dashboard() {
         </div>
         
         <div className="flex items-center space-x-3">
-          <Select value={periodo} onValueChange={setPeriodo}>
-            <SelectTrigger className="w-[140px]">
-              <Filter className="h-4 w-4 mr-2" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="semana">Esta Semana</SelectItem>
-              <SelectItem value="mes">Este Mês</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={filtroOrigem} onValueChange={setFiltroOrigem}>
-            <SelectTrigger className="w-[160px]">
-              <Filter className="h-4 w-4 mr-2" />
-              <SelectValue placeholder="Filtrar" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todas as Origens</SelectItem>
-              <SelectItem value="whatsapp">WhatsApp</SelectItem>
-              <SelectItem value="instagram">Instagram</SelectItem>
-              <SelectItem value="site">Site</SelectItem>
-            </SelectContent>
-          </Select>
           <Button variant="outline" onClick={exportarPDF}>
             <FileDown className="h-4 w-4 mr-2" />
             Exportar PDF
-          </Button>
-          <Button variant="default" onClick={enviarMensagemWhatsApp}>
-            <Send className="h-4 w-4 mr-2" />
-            WhatsApp (Simular)
           </Button>
         </div>
       </div>
@@ -315,9 +249,7 @@ export default function Dashboard() {
                 <TrendingUp className="h-3 w-3 mr-1" />
                 {variacaoLeads.positiva ? "+" : ""}{isFinite(variacaoLeads.valor) ? variacaoLeads.valor.toFixed(1) : "0.0"}%
               </Badge>
-              <p className="text-xs text-muted-foreground">
-                vs. {periodo === "semana" ? "semana anterior" : "mês anterior"}
-              </p>
+              <p className="text-xs text-muted-foreground">vs. semana anterior</p>
             </div>
           </CardContent>
         </Card>
@@ -342,9 +274,7 @@ export default function Dashboard() {
                 <TrendingUp className="h-3 w-3 mr-1" />
                 {variacaoConsultorias.positiva ? "+" : ""}{isFinite(variacaoConsultorias.valor) ? variacaoConsultorias.valor.toFixed(1) : "0.0"}%
               </Badge>
-              <p className="text-xs text-muted-foreground">
-                vs. {periodo === "semana" ? "semana anterior" : "mês anterior"}
-              </p>
+              <p className="text-xs text-muted-foreground">vs. semana anterior</p>
             </div>
           </CardContent>
         </Card>
@@ -397,7 +327,7 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <DashboardChart periodo={periodo as 'semana' | 'mes'} />
+            <DashboardChart periodo={fixedPeriodo} />
           </CardContent>
         </Card>
 
@@ -466,16 +396,10 @@ export default function Dashboard() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <BarChart3 className="h-5 w-5 text-primary" />
-              <span>Recebíveis (Últimos {daysReceivables} dias)</span>
+              <span>Recebíveis (Últimos 30 dias)</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center justify-end mb-2">
-              <div className="flex gap-2">
-                <Button variant={daysReceivables === 7 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(7)}>7d</Button>
-                <Button variant={daysReceivables === 30 ? 'default' : 'outline'} size="sm" onClick={() => setDaysReceivables(30)}>30d</Button>
-              </div>
-            </div>
             {recebiveis ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Card>
@@ -510,11 +434,6 @@ export default function Dashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex justify-end mb-2">
-              <Button variant="outline" size="sm" onClick={() => setShowAll(v => !v)}>
-                {showAll ? 'Mostrar futuros' : 'Mostrar todos'}
-              </Button>
-            </div>
             {proximos.length === 0 ? (
               <div className="text-center py-8">
                 <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
@@ -540,12 +459,12 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Leads Filtrados */}
+      {/* Leads */}
       <Card className="bg-gradient-card shadow-card">
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Users className="h-5 w-5 text-primary" />
-            <span>Leads {filtroOrigem !== 'todos' ? `- ${filtroOrigem.charAt(0).toUpperCase() + filtroOrigem.slice(1)}` : ''}</span>
+            <span>Leads</span>
             <Badge variant="secondary">{leadsFiltrados.length} leads</Badge>
           </CardTitle>
         </CardHeader>
