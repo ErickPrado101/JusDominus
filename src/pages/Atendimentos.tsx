@@ -323,62 +323,7 @@ export default function Atendimentos() {
         </TabsContent>
       </Tabs>
 
-      {/* Lista de Agendamentos */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
-            <span>Agendamentos Recentes</span>
-            <Button variant="outline" size="sm" onClick={loadAgendamentos}>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Atualizar
-            </Button>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="text-center py-8">
-              <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-2" />
-              <p className="text-muted-foreground">Carregando agendamentos...</p>
-            </div>
-          ) : agendamentos.length === 0 ? (
-            <div className="text-center py-8">
-              <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-2" />
-              <p className="text-muted-foreground">Nenhum agendamento encontrado</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {agendamentos.slice(0, 5).map((agendamento) => (
-                <div key={agendamento.id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div className="flex-1">
-                    <div className="flex items-center space-x-2 mb-1">
-                      <h4 className="font-medium">{agendamento.titulo}</h4>
-                      <Badge className={getStatusColor(agendamento.status)}>
-                        {agendamento.status}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center space-x-4 text-sm text-muted-foreground">
-                      <div className="flex items-center space-x-1">
-                        <Calendar className="h-3 w-3" />
-                        <span>{new Date(agendamento.data_inicio).toLocaleDateString('pt-BR')}</span>
-                      </div>
-                      <div className="flex items-center space-x-1">
-                        <Clock className="h-3 w-3" />
-                        <span>{new Date(agendamento.data_inicio).toLocaleTimeString('pt-BR')}</span>
-                      </div>
-                      {agendamento.cliente_nome && (
-                        <div className="flex items-center space-x-1">
-                          <User className="h-3 w-3" />
-                          <span>{agendamento.cliente_nome}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* Lista de Agendamentos removida por solicitação */}
     </div>
   )
 }

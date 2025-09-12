@@ -15,7 +15,13 @@ router.get('/config', authenticateToken, async (req, res, next) => {
       return res.json({ webhook_url: envWebhook, api_key: envApiKey, platform: 'whatsapp', is_active: envWebhook ? 1 : 0, last_sync: null });
     }
     const row = cfg.rows[0];
-    res.json({ webhook_url: row.webhook_url, api_key: row.api_key, platform: row.platform, is_active: row.is_active, last_sync: row.last_sync });
+    const envWebhook = process.env.N8N_WEBHOOK_URL || null;
+    const envApiKey = process.env.N8N_API_KEY || null;
+    // Se o registro do banco for placeholder, prefira .env
+    const isPlaceholder = typeof row.webhook_url === 'string' && row.webhook_url.includes('your-n8n-instance.com');
+    const webhookUrl = isPlaceholder && envWebhook ? envWebhook : row.webhook_url;
+    const apiKey = envApiKey || row.api_key;
+    res.json({ webhook_url: webhookUrl, api_key: apiKey, platform: row.platform, is_active: row.is_active, last_sync: row.last_sync });
   } catch (error) {
     next(error);
   }
@@ -42,17 +48,19 @@ router.put('/config', authenticateToken, async (req, res, next) => {
 // Webhook para receber mensagens do n8n
 router.post('/webhook', async (req, res, next) => {
   try {
-    const {
-      contact_id,
-      contact_name,
-      contact_phone,
-      message,
-      message_type = 'text',
-      timestamp,
-      platform = 'whatsapp',
-      direction = 'inbound', // 'inbound' ou 'outbound'
-      status = 'received'
-    } = req.body;
+    const raw = req.body || {};
+    const data = raw.data || raw;
+
+    // Normalização de campos vindos de Evolution/n8n
+    const contact_id = data.contact_id || data.contactId || null;
+    const contact_name = data.contact_name || data.contactName || data.pushName || null;
+    const contact_phone = data.contact_phone || data.phone || data.from || data.sender?.phone || data.chatId || null;
+    const message = data.message || data.text || data.body || data.message?.conversation || data.content;
+    const message_type = data.message_type || data.type || 'text';
+    const timestamp = data.timestamp || data.createdAt || raw.timestamp;
+    const platform = data.platform || 'whatsapp';
+    const direction = data.direction || 'inbound';
+    const status = data.status || 'received';
 
     // Validar dados obrigatórios
     if (!contact_phone || !message) {
@@ -82,9 +90,11 @@ router.post('/webhook', async (req, res, next) => {
     const messageId = result.lastID;
 
     // Buscar ou criar contato
+    // Normalizar phone (remover sufixos @ e não dígitos)
+    const normalizedPhone = String(contact_phone).replace(/@.*/, '').replace(/\D/g, '');
     let contactResult = await query(`
       SELECT id FROM whatsapp_contacts WHERE phone = ?
-    `, [contact_phone]);
+    `, [normalizedPhone]);
 
     let contactDbId;
     if (contactResult.rows.length === 0) {
@@ -92,7 +102,7 @@ router.post('/webhook', async (req, res, next) => {
       const newContactResult = await query(`
         INSERT INTO whatsapp_contacts (name, phone, platform, created_at)
         VALUES (?, ?, ?, datetime('now'))
-      `, [contact_name || 'Contato', contact_phone, platform]);
+      `, [contact_name || 'Contato', normalizedPhone, platform]);
       contactDbId = newContactResult.lastID;
     } else {
       contactDbId = contactResult.rows[0].id;
@@ -112,7 +122,7 @@ router.post('/webhook', async (req, res, next) => {
       UPDATE whatsapp_contacts 
       SET last_message = ?, last_message_time = ?, updated_at = datetime('now')
       WHERE id = ?
-    `, [message, timestamp || new Date().toISOString(), contactDbId]);
+    `, [message, (timestamp ? new Date(timestamp).toISOString() : new Date().toISOString()), contactDbId]);
 
     res.json({
       success: true,

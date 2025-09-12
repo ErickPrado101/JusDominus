@@ -57,6 +57,7 @@ export default function Dashboard() {
   const [leadsPorOrigem, setLeadsPorOrigem] = useState<LeadsPorOrigemItem[]>([])
   const [filtroOrigem, setFiltroOrigem] = useState<string>("todos")
   const [leadsFiltrados, setLeadsFiltrados] = useState<Lead[]>([])
+  const [financeTotals, setFinanceTotals] = useState<{ income: number; expense: number; balance: number }>({ income: 0, expense: 0, balance: 0 })
 
   const getApiBase = (): string => {
     try {
@@ -124,6 +125,24 @@ export default function Dashboard() {
     loadRecebiveis()
   }, [])
 
+  // Carregar receitas/despesas/saldo a partir de transações reais
+  useEffect(() => {
+    const loadTx = async () => {
+      try {
+        const base = getApiBase()
+        const res = await fetch(`${base}/billing/transactions`, { headers: { 'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}` } })
+        const data = await res.json() as { transactions?: Array<{ type: 'income' | 'expense'; amount: number }> }
+        const tx = data.transactions || []
+        const income = tx.filter(t => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+        const expense = tx.filter(t => t.type === 'expense').reduce((s, t) => s + (Number(t.amount) || 0), 0)
+        setFinanceTotals({ income, expense, balance: income - expense })
+      } catch {
+        setFinanceTotals({ income: 0, expense: 0, balance: 0 })
+      }
+    }
+    loadTx()
+  }, [])
+
   useEffect(() => {
     const loadLeadsPorOrigem = async () => {
       try {
@@ -185,7 +204,7 @@ export default function Dashboard() {
           'Authorization': `Bearer ${localStorage.getItem('auth_token') || ''}`
         },
         body: JSON.stringify({ 
-          to: '+5511999999999', 
+          contact_phone: '+5511999999999', 
           message: 'Olá! Esta é uma mensagem de teste do sistema JuriPlus. Como posso ajudá-lo hoje?'
         }),
       })
@@ -382,6 +401,38 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
+        {/* Resumo Financeiro (Receitas/Despesas/Saldo) */}
+        <Card className="bg-gradient-card shadow-card">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <BarChart3 className="h-5 w-5 text-primary" />
+              <span>Fluxo Financeiro</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-sm text-muted-foreground">Receitas</p>
+                  <p className="text-2xl font-bold text-green-600">R$ {financeTotals.income.toFixed(2)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-sm text-muted-foreground">Despesas</p>
+                  <p className="text-2xl font-bold text-red-600">R$ {financeTotals.expense.toFixed(2)}</p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-sm text-muted-foreground">Saldo</p>
+                  <p className={`text-2xl font-bold ${financeTotals.balance >= 0 ? 'text-green-600' : 'text-red-600'}`}>R$ {financeTotals.balance.toFixed(2)}</p>
+                </CardContent>
+              </Card>
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Leads por Origem */}
         <Card className="bg-gradient-card shadow-card">
           <CardHeader>
@@ -470,9 +521,9 @@ export default function Dashboard() {
                 <p className="text-muted-foreground">Nenhum agendamento encontrado</p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-2">
                 {proximos.map((p) => (
-                  <a key={p.id} href={`/#/agenda?date=${encodeURIComponent(new Date(p.data_inicio).toISOString().slice(0,10))}`} className="flex items-center justify-between p-3 bg-accent rounded-lg hover:bg-accent/80">
+                  <div key={p.id} className="flex items-center justify-between p-3 bg-accent rounded-lg">
                     <div className="flex-1">
                       <p className="font-medium text-sm text-foreground line-clamp-1">{p.titulo}</p>
                     </div>
@@ -481,7 +532,7 @@ export default function Dashboard() {
                         {new Date(p.data_inicio).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}
                       </p>
                     </div>
-                  </a>
+                  </div>
                 ))}
               </div>
             )}

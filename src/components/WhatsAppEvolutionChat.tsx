@@ -75,116 +75,59 @@ export default function WhatsAppEvolutionChat({ onMessageSend, onContactSelect }
     return () => clearInterval(interval)
   }, [])
 
-  // Carregar contatos do Evolution
+  // Carregar contatos reais
   useEffect(() => {
     const loadContacts = async () => {
       try {
-        const response = await whatsapp.getContacts()
-        if (response.success && response.data) {
-          const contactsData = response.data.map((contact: any) => ({
-            id: contact.id || contact.phone,
-            name: contact.name || contact.pushName || contact.phone,
-            phone: contact.phone,
-            lastMessage: contact.lastMessage?.content || '',
-            lastMessageTime: contact.lastMessage?.timestamp ? new Date(contact.lastMessage.timestamp) : new Date(),
-            unreadCount: contact.unreadCount || 0,
-            isOnline: contact.isOnline || false
-          }))
-          setContacts(contactsData)
-        }
+        const { contacts: list } = await whatsapp.getContacts()
+        const contactsData = (list || []).map((c: any) => ({
+          id: String(c.id ?? c.phone),
+          name: c.name || c.phone,
+          phone: c.phone,
+          lastMessage: c.last_message || '',
+          lastMessageTime: c.last_message_time ? new Date(c.last_message_time) : undefined,
+          unreadCount: 0,
+          isOnline: false
+        }))
+        setContacts(contactsData)
       } catch (error) {
         console.error('Erro ao carregar contatos:', error)
-        // Fallback para contatos mock se a API falhar
-        setContacts(getMockContacts())
+        setContacts([])
       }
     }
 
-    if (isConnected) {
-      loadContacts()
-    } else {
-      setContacts(getMockContacts())
-    }
-  }, [isConnected])
+    loadContacts()
+  }, [])
 
   // Carregar mensagens do contato selecionado
   useEffect(() => {
-    if (selectedContact && isConnected) {
+    if (selectedContact) {
       loadMessages(selectedContact.id)
-    } else if (selectedContact) {
-      // Usar mensagens mock se não conectado
-      setMessages(getMockMessages(selectedContact))
     }
-  }, [selectedContact, isConnected])
+  }, [selectedContact])
 
   // Auto scroll para última mensagem
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages])
 
-  const getMockContacts = (): Contact[] => [
-    {
-      id: "1",
-      name: "Maria Silva",
-      phone: "+5511999991234",
-      lastMessage: "Olá, preciso de ajuda com divórcio",
-      lastMessageTime: new Date(Date.now() - 1000 * 60 * 30),
-      unreadCount: 2,
-      isOnline: true
-    },
-    {
-      id: "2", 
-      name: "João Santos",
-      phone: "+5511999995678",
-      lastMessage: "Obrigado pela consultoria!",
-      lastMessageTime: new Date(Date.now() - 1000 * 60 * 60 * 2),
-      unreadCount: 0,
-      isOnline: false
-    },
-    {
-      id: "3",
-      name: "Ana Costa",
-      phone: "+5511999999012",
-      lastMessage: "Posso agendar para amanhã?",
-      lastMessageTime: new Date(Date.now() - 1000 * 60 * 60 * 24),
-      unreadCount: 1,
-      isOnline: true
-    }
-  ]
-
-  const getMockMessages = (contact: Contact): Message[] => [
-    {
-      id: "1",
-      content: `Olá! Como posso ajudá-lo(a) hoje?`,
-      sender: 'user',
-      timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2),
-      status: 'read'
-    },
-    {
-      id: "2",
-      content: contact.lastMessage || "Mensagem de exemplo",
-      sender: 'contact',
-      timestamp: contact.lastMessageTime || new Date(),
-      isFromWhatsApp: true
-    }
-  ]
+  // Removidos mocks (somente dados reais)
 
   const loadMessages = async (contactId: string) => {
     try {
-      const response = await whatsapp.getMessages(contactId)
-      if (response.success && response.data) {
-        const messagesData = response.data.map((msg: any) => ({
-          id: msg.id || msg.key?.id,
-          content: msg.body || msg.message?.conversation || '',
-          sender: msg.fromMe ? 'user' : 'contact',
-          timestamp: new Date(msg.timestamp * 1000 || Date.now()),
-          status: msg.status || 'sent',
-          isFromWhatsApp: true
-        }))
-        setMessages(messagesData)
-      }
+      const { messages: list } = await whatsapp.getContactMessages(contactId)
+      const messagesData = (list || []).map((msg: any) => ({
+        id: String(msg.id),
+        content: msg.message || '',
+        sender: msg.direction === 'outbound' ? 'user' : 'contact',
+        timestamp: msg.timestamp ? new Date(msg.timestamp) : new Date(),
+        status: msg.status || 'sent',
+        isFromWhatsApp: true
+      }))
+      setMessages(messagesData)
     } catch (error) {
       console.error('Erro ao carregar mensagens:', error)
-      setMessages(getMockMessages(selectedContact!))
+      setMessages([])
     }
   }
 
@@ -204,23 +147,19 @@ export default function WhatsAppEvolutionChat({ onMessageSend, onContactSelect }
     try {
       setIsLoading(true)
       
-      if (isConnected) {
-        // Enviar via Evolution API
-        const response = await whatsapp.sendMessage({
-          to: selectedContact.phone,
-          message: newMessage,
-          message_type: 'text'
-        })
-        
-        if (response.success) {
-          toast.success("Mensagem enviada via WhatsApp")
-        } else {
-          throw new Error('Falha ao enviar mensagem')
-        }
+      const response = await whatsapp.sendMessage({
+        contact_phone: selectedContact.phone,
+        contact_name: selectedContact.name,
+        message: newMessage,
+        message_type: 'text'
+      })
+      
+      if (response && (response as any).success) {
+        toast.success("Mensagem enviada via WhatsApp")
+        // Recarregar histórico do contato após envio
+        await loadMessages(selectedContact.id)
       } else {
-        // Simular envio se não conectado
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        toast.info("Mensagem simulada (WhatsApp desconectado)")
+        throw new Error('Falha ao enviar mensagem')
       }
       
       setNewMessage("")
